@@ -631,7 +631,7 @@ function dl(dt, dd, quote) {
   return "<dt>" + esc(dt) + "</dt><dd" + (quote ? ' class="is-quote"' : "") + ">" + esc(dd) + "</dd>";
 }
 
-function openModal(id) {
+function openModal(id, trigger) {
   var modal = $("#modal");
   var p = null;
   for (var i = 0; i < PB.length; i++) if (PB[i].id === id) { p = PB[i]; break; }
@@ -651,7 +651,7 @@ function openModal(id) {
   var src = $("#modalSrc");
   if (src) src.setAttribute("href", BLOB + p.file);
 
-  modalState.last = document.activeElement;
+  modalState.last = trigger || document.activeElement;
   modal.removeAttribute("hidden");
   document.body.classList.add("is-locked");
   if (smoothScroll) smoothScroll.stop();
@@ -689,7 +689,6 @@ function initModal() {
 }
 
 /* --- wire the playbook section ----------------------------------------- */
-var searchTimer = 0;
 function initPlaybooks() {
   // A failed data download must not erase the complete static index.
   if (!hasPlaybookData) return;
@@ -698,13 +697,16 @@ function initPlaybooks() {
   renderChips();
   renderTable();
 
-  var chips = $("#pbChips");
+  var chips = $("#pbChips"), input = $("#pbSearch"), searchTimer = 0;
   if (chips) chips.addEventListener("click", function (ev) {
     var b = ev.target.closest("button");
     if (!b) return;
+    // Fold pending text into this render so the timer cannot remove the focused chip.
+    clearTimeout(searchTimer);
+    if (input) filter.q = input.value.trim();
     if (b.hasAttribute("data-clear")) {
       filter.cat = ""; filter.plat = ""; filter.q = "";
-      var inp = $("#pbSearch"); if (inp) inp.value = "";
+      if (input) input.value = "";
     } else if (b.hasAttribute("data-cat")) {
       var c = b.getAttribute("data-cat");
       filter.cat = (filter.cat === c) ? "" : c;
@@ -722,7 +724,6 @@ function initPlaybooks() {
     if (nextFocus) nextFocus.focus({ preventScroll: true });
   });
 
-  var input = $("#pbSearch");
   if (input) input.addEventListener("input", function () {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(function () {
@@ -734,7 +735,7 @@ function initPlaybooks() {
   var body = $("#pbBody");
   if (body) body.addEventListener("click", function (ev) {
     var tr = ev.target.closest(".pb-row");
-    if (tr) openModal(tr.getAttribute("data-id"));
+    if (tr) openModal(tr.getAttribute("data-id"), $(".pb-open", tr));
   });
   initModal();
 }

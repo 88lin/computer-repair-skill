@@ -79,8 +79,39 @@ function Copy-SkillToStage {
         Copy-Item -LiteralPath $_.FullName -Destination $Stage -Recurse -Force
     }
 
-    if (-not (Test-Path -LiteralPath (Join-Path $Stage "SKILL.md") -PathType Leaf)) {
-        throw "暂存副本缺少 SKILL.md，安装已停止。"
+    Assert-SkillBundle $Stage
+}
+
+function Assert-SkillBundle {
+    param([string]$Root)
+
+    # 逐层检查，避免旧版 PowerShell 递归复制时跟随 Junction。
+    $pending = [Collections.Generic.Stack[string]]::new()
+    $pending.Push($Root)
+    while ($pending.Count) {
+        foreach ($item in Get-ChildItem -LiteralPath $pending.Pop() -Force) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "Skill 包含链接或 Junction：$($item.FullName)"
+            }
+            if ($item.PSIsContainer) { $pending.Push($item.FullName) }
+        }
+    }
+    $required = @(
+        "SKILL.md", "LICENSE", "NOTICE", "agents/openai.yaml", "scripts/git_storage_audit.py",
+        "references/playbook-index.md", "references/playbook-authoring.md", "references/safety-policy.md",
+        "references/cleanup-protocol.md", "references/rule-source-contract.md", "references/tool-contract.md",
+        "references/tools-windows.md", "references/tools-linux.md", "references/tools-macos.md",
+        "references/windows-storage-scan.md", "references/windows-storage-data-guards.md"
+    )
+    $index = Get-Content -LiteralPath (Join-Path $Root "references/playbook-index.md") -Raw -Encoding UTF8
+    $routes = [regex]::Matches($index, '\]\((playbook-[a-z0-9-]+\.md)\)')
+    if (-not $routes.Count) { throw "未找到有效的 Playbook 路由。" }
+    $required += foreach ($route in $routes) { "references/" + $route.Groups[1].Value }
+    foreach ($name in $required) {
+        $file = Get-Item -LiteralPath (Join-Path $Root $name) -Force -ErrorAction SilentlyContinue
+        if (-not $file -or $file.PSIsContainer -or -not $file.Length) {
+            throw "Skill 必需文件缺失或为空：$name"
+        }
     }
 }
 
@@ -118,11 +149,7 @@ Assert-NoLinkedAncestor $sourcePath
 if ((Test-PathWithin $skillsRoot $sourcePath) -or (Test-PathWithin $sourcePath $targetPath)) {
     throw "安装目录与 Skill 源目录重叠，已停止：$targetPath"
 }
-foreach ($required in @("SKILL.md", "LICENSE", "NOTICE", "agents\openai.yaml", "references\playbook-index.md")) {
-    if (-not (Test-Path -LiteralPath (Join-Path $sourcePath $required) -PathType Leaf)) {
-        throw "Skill 源目录缺少必需文件：$required"
-    }
-}
+Assert-SkillBundle $sourcePath
 
 New-Item -ItemType Directory -Path $skillsRoot -Force | Out-Null
 $lockPath = Join-Path $skillsRoot ".computer-repair-skill.install.lock"
@@ -147,7 +174,14 @@ try {
     Copy-SkillToStage -Source $sourcePath -Stage $stagePath
 
     if ($targetExists) {
-        $backupRoot = Join-Path (Split-Path $skillsRoot -Parent) "external\$SkillName\backups"
+        Assert-NoLinkedAncestor $targetPath
+        if (-not (Test-Path -LiteralPath $targetPath -PathType Container)) {
+            throw "安装期间目标发生变化，停止覆盖：$targetPath"
+        }
+        $backupRoot = Join-Path (Split-Path $skillsRoot.TrimEnd([char[]]"\/") -Parent) "external\$SkillName\backups"
+        if ((Test-PathWithin $backupRoot $targetPath) -or (Test-PathWithin $backupRoot $sourcePath)) {
+            throw "备份目录与安装目录或源码重叠，请选择其他 Skills 根目录：$backupRoot"
+        }
         Assert-NoLinkedAncestor $backupRoot
         New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
         $backupPath = Join-Path $backupRoot ("{0}-{1}" -f (Get-Date -Format "yyyyMMdd-HHmmssfff"), [Guid]::NewGuid().ToString("N"))
@@ -156,6 +190,7 @@ try {
         Write-Host "旧版本已备份到：$backupPath"
     }
 
+    Assert-NoLinkedAncestor $targetPath
     if (Test-Path -LiteralPath $targetPath) { throw "目标在安装期间出现，停止覆盖：$targetPath" }
     Move-Item -LiteralPath $stagePath -Destination $targetPath
     $installed = $true

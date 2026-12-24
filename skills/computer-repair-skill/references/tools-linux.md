@@ -32,7 +32,7 @@ curl --head --location --silent --show-error \
 |---|---|---|
 | `linux_system_info` | `/etc/os-release`、`uname`、`uptime`、`free` | 只读 |
 | `linux_process_list` | `ps` 按 CPU 和内存排序 | 只读 |
-| `linux_disk_usage` | `df -hT`、`df -i`，需要时对明确路径使用 `du` | 只读 |
+| `linux_disk_usage` | `df -hT` 用于概览，GNU 工具以 `df -B1 -T -- '<MOUNT>'` 和 `df -i -- '<MOUNT>'` 分别核对可用字节与 inode。对明确路径运行 `du` 时保留退出码和错误 | 只读 |
 | `linux_kill_process` | `kill <PID>`，必要时再升级信号 | 高影响，先确认 PID 和用途 |
 
 ```bash

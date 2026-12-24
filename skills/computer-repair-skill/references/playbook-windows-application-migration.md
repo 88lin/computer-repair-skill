@@ -2,7 +2,7 @@
 name: windows-application-migration
 description: Migrate a Windows application or selected data folder to another local NTFS volume with junction rollback
 platform: windows
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-24
 author: computer-repair-skill-maintainers
 source: local
 ---
@@ -39,7 +39,9 @@ Resolve source and target aliases and record both volume identities. For an abse
 
 Block migration of Windows, `System32`, `SysWOW64`, `WinSxS`, `WindowsApps`, the `C:\Users` root, `WPSystem`, Edge/Chrome/WebView2 installation directories, Office Click-to-Run, GPU driver directories, `.NET` runtime directories, security drivers, and system-managed components. Warn and require an explicit item-level confirmation for `ProgramData`, database directories, VMware/VirtualBox/Hyper-V data, development toolchains, WeChat/Tencent data, Steam libraries, security software, services, and folders with hard-coded paths.
 
-Check `win_process_list` and `win_path_lock_check`. Ask the user to close the application normally; never force-kill a process as an implicit migration step. If lock evidence is unavailable, report the uncertainty and stop before cutover.
+Prefer the owning app's move feature for game libraries. For Steam, verify the game and library via [application lifecycle audit](playbook-windows-application-lifecycle-audit.md). For Desktop, Documents and Downloads, check the actual Known Folder target, OneDrive redirection and policy first. Prefer Windows Location settings where supported. Record the original Explorer display name, folder attributes and presence of `desktop.ini` for comparison after moving or restoring. Do not rename a directory based on its localized label or insert an unverified customization file.
+
+Check `win_process_list` and `win_path_lock_check` before copying and again before switching paths. Ask the user to close the application normally. Never force-kill a process as an implicit migration step. If lock evidence is unavailable, report the uncertainty and stop before cutover.
 
 ### 2. Check the target volume
 Use `win_disk_usage` and `win_volume_inventory` to verify that both paths are on fixed local volumes, the target filesystem is NTFS, and the target has at least `1.2 × source_bytes + 100 MB` free. Do not use network shares, removable media, exFAT, FAT32, or a path that resolves through another junction.
@@ -64,7 +66,7 @@ Use `win_json_atomic_write` to mark the record `active` after verifying the Junc
 For custom or large folders, reuse this engine rather than inventing a second move procedure. Link the record to `windows-migration-history-recovery` for later health checks and restoration.
 
 ## Verification
-Re-check that the original path is a Junction whose target is the approved directory, the target byte total still matches the manifest, no source files are changing, and the application or folder workflow works. Report retained backup paths, skipped files, locked processes, and the exact restore command. A successful copy without a verified link and post-launch check is not a completed migration.
+Before relaunch, verify the Junction target and compare relative paths, byte counts and hashes with the manifest. Then test the application or folder workflow and check Explorer's display name separately from the physical path. Report retained backups, skipped files, locked processes and the [verified restore procedure](playbook-windows-migration-history-recovery.md). If the app has written new data, preserve it before any rollback to the older sibling backup.
 
 ## Caveats
 - Store, MSIX/UWP, browser installation directories, drivers, security software, self-healing services, and licensed applications may overwrite or reject a Junction; use the vendor-supported data-location setting instead.

@@ -165,7 +165,7 @@ macOS / Linux：
 
 目标目录已存在时，安装器默认拒绝覆盖；确认升级时显式加 `-Force` 或 `--force`，旧版本会先备份到相邻的 `external/computer-repair-skill/backups`。
 
-安装器会拒绝与源码重叠的路径、文件目标，以及包含符号链接或 Junction 的安装路径。由 Skills CLI 或其他管理工具维护的链接安装，请通过原工具更新。并发安装会被锁阻止；若进程被强制中止，先确认没有安装进程、检查备份与暂存状态，再移除提示中的锁文件或锁目录重试。
+安装器在移动旧版本前会检查源包和暂存副本，确认必需文件、Git 审计脚本和路由索引指向的流程存在且非空。运行审计脚本才需要 Python 和 Git。安装器拒绝重叠路径、文件目标、包内链接及包含符号链接或 Junction 的安装路径。由 Skills CLI 或其他管理工具维护的链接安装，请通过原工具更新。并发安装会被锁阻止。若进程被强制中止，先确认没有安装进程、检查备份与暂存状态，再移除提示中的锁文件或锁目录重试。
 
 </details>
 
@@ -419,7 +419,6 @@ PYTHONUTF8=1 python tests/validate_skill.py
 
 ```bash
 python tools/extract_data.py
-python scripts/sync_docs_table.py
 python tools/build_site.py
 python tests/validate_skill.py
 python -m unittest discover -s tests -p "test_*.py"

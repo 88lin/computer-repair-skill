@@ -10,8 +10,7 @@ JavaScript 的 AI 爬虫（GPTBot、PerplexityBot、ClaudeBot）也能读到英�
     python tools/build_site.py --check    # 只校验，CI 用
 
 产物：docs/en/index.html、docs/sitemap.xml、docs/llms.txt，以及两个页面里
-`structured-data` 与 `site-updated` 标记之间的内容。Playbook 回退表格由
-scripts/sync_docs_table.py 维护，本脚本只负责把它翻译到英文页。
+`structured-data` 与 `site-updated` 标记之间的内容和 Playbook 回退表格。
 """
 
 from __future__ import annotations
@@ -367,8 +366,9 @@ def escape_text(value: object) -> str:
     )
 
 
-def english_rows(data: dict) -> str:
-    """生成英文页的 Playbook 回退表格，字段顺序与中文页一致。"""
+def fallback_rows(data: dict, lang: str) -> str:
+    """静态标题直达流程源码，数据加载后由 site.js 换成详情按钮。"""
+    source = f"{REPO_URL}/blob/main/skills/computer-repair-skill/references/"
     rows = []
     for number, entry in enumerate(data["playbooks"], start=1):
         tagclass = PLATFORM_TAGCLASS[entry["platform"]]
@@ -376,18 +376,27 @@ def english_rows(data: dict) -> str:
             f'<tr class="pb-row" data-id="{escape_text(entry["id"])}">'
             f'<td class="pb-i">{number:02d}</td>'
             f'<td class="pb-t"><span class="pb-t-e" aria-hidden="true">{escape_text(entry["emoji"])}</span>'
-            f'<button type="button" class="pb-open">{escape_text(entry["title_en"])}</button>'
-            f'<span class="pb-t-d">{escape_text(entry["detail_en"])}</span></td>'
-            f'<td class="pb-c">{escape_text(entry["category_en"])}</td>'
-            f'<td class="pb-p"><span class="tagp {tagclass}">{escape_text(entry["platform_en"])}</span></td>'
+            f'<a class="pb-open" href="{source}{escape_text(entry["file"])}">{escape_text(entry["title_" + lang])}</a>'
+            f'<span class="pb-t-d">{escape_text(entry["detail_" + lang])}</span></td>'
+            f'<td class="pb-c">{escape_text(entry["category_" + lang])}</td>'
+            f'<td class="pb-p"><span class="tagp {tagclass}">{escape_text(entry["platform_" + lang])}</span></td>'
             f'<td class="pb-r">{escape_text(entry["route"])}</td></tr>'
         )
     return "\n" + "\n".join(rows) + "\n"
 
 
+def sync_chinese_table(page: str, data: dict) -> str:
+    marker = '<tbody id="pbBody">'
+    if page.count(marker) != 1:
+        raise SystemExit("中文页缺少唯一的 Playbook 表格 #pbBody。")
+    start = page.index(marker) + len(marker)
+    end = page.index("</tbody>", start)
+    return page[:start] + fallback_rows(data, "zh") + page[end:]
+
+
 def translate(page: str, strings: dict[str, str], data: dict) -> str:
     """把中文页翻译成英文页。译文缺失或多余都直接失败，避免中文漏到英文站、字典长草。"""
-    rewriter = EnglishRewriter(strings, english_rows(data))
+    rewriter = EnglishRewriter(strings, fallback_rows(data, "en"))
     rewriter.feed(page)
     rewriter.close()
     if rewriter.skip:
@@ -697,6 +706,7 @@ def build() -> dict[Path, str]:
     # 先把两种语言的文案对齐到实际 Playbook 数量，后面的结构化数据才跟着一致。
     zh_page = sync_playbook_count(ZH_PAGE.read_text(encoding="utf-8"), total)
     zh_page = sync_hero_pills(zh_page, data)
+    zh_page = sync_chinese_table(zh_page, data)
     strings = {key: sync_playbook_count(text, total) for key, text in strings.items()}
     zh_texts = extract_chinese(zh_page)
 

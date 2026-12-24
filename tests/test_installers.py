@@ -34,12 +34,7 @@ class InstallerTests(unittest.TestCase):
         self.repo = self.base / "repo"
         shutil.copytree(ROOT / "scripts", self.repo / "scripts")
         self.source = self.repo / "skills" / SKILL
-        self.source.mkdir(parents=True)
-        for name in ("SKILL.md", "LICENSE", "NOTICE", "agents/openai.yaml",
-                     "references/playbook-index.md", "scripts/git_storage_audit.py"):
-            file = self.source / name
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text("fixture " + name, encoding="utf-8")
+        shutil.copytree(ROOT / "skills" / SKILL, self.source, ignore=shutil.ignore_patterns("__pycache__"))
 
     def run_install(self, backend, dest, force=False, fail_cutover=False):
         env = dict(os.environ, PYTHONUTF8="1")
@@ -106,11 +101,13 @@ source "$installer" "$@"
                 self.assertFalse(list(dest.glob(".computer-repair-skill.install*")))
 
     def test_overlapping_source_refused(self):
+        original = (self.source / "SKILL.md").read_bytes()
         for backend in BACKENDS:
             for dest in (self.source.parent, self.source, self.source / "nested"):
                 with self.subTest(backend=backend, dest=dest):
                     self.assert_result(self.run_install(backend, dest, force=True), False)
-                    self.assertEqual((self.source / "SKILL.md").read_text(), "fixture SKILL.md")
+                    self.assertEqual((self.source / "SKILL.md").read_bytes(), original)
+                    self.assertFalse((self.source / "nested").exists())
                     self.assertFalse(list(self.source.rglob(".computer-repair-skill.install*")))
 
     def test_regular_file_target_refused(self):
@@ -155,11 +152,64 @@ source "$installer" "$@"
             self.assert_result(self.run_install(backend, dest), False)
             self.assertFalse((dest / SKILL).exists())
 
+    def test_missing_runtime_file_preserves_previous_install(self):
+        for name in ("scripts/git_storage_audit.py", "references/safety-policy.md",
+                     "references/playbook-health-baseline-check.md"):
+            missing = self.source / name
+            content = missing.read_bytes()
+            missing.unlink()
+            for backend in BACKENDS:
+                with self.subTest(backend=backend, missing=name):
+                    dest = self.base / backend / missing.stem / "skills"
+                    old = dest / SKILL / "marker"
+                    old.parent.mkdir(parents=True)
+                    old.write_text("preserve")
+                    self.assert_result(self.run_install(backend, dest, force=True), False)
+                    self.assertEqual(old.read_text(), "preserve")
+                    self.assertFalse((dest.parent / "external").exists())
+                    self.assertFalse(list(dest.glob(".computer-repair-skill.install*")))
+            missing.write_bytes(content)
+
     def test_link_target_refused(self):
         self.check_link_target(dangling=False)
 
+    def test_link_inside_bundle_refused(self):
+        target = self.base / "outside"
+        target.mkdir()
+        marker = target / "marker"
+        marker.write_text("preserve")
+        link = self.source / "references" / "extra"
+        self.make_directory_link(link, target)
+        for backend in BACKENDS:
+            with self.subTest(backend=backend):
+                dest = self.base / backend / "skills"
+                self.assert_result(self.run_install(backend, dest), False)
+                self.assertFalse((dest / SKILL).exists())
+                self.assertEqual(marker.read_text(), "preserve")
+
+    def test_backup_cannot_be_created_inside_the_old_install(self):
+        for backend in BACKENDS:
+            with self.subTest(backend=backend):
+                dest = self.base / backend / "external"
+                target = dest / SKILL
+                target.mkdir(parents=True)
+                self.assert_result(self.run_install(backend, dest, force=True), False)
+                self.assertEqual(list(target.iterdir()), [])
+
     def test_dangling_link_target_refused(self):
         self.check_link_target(dangling=True)
+
+    def make_directory_link(self, link, target):
+        if os.name == "nt":
+            if not PWSH:
+                self.skipTest("PowerShell required to create a junction")
+            env = dict(os.environ, TEST_LINK=str(link), TEST_TARGET=str(target))
+            result = subprocess.run([PWSH, "-NoProfile", "-Command",
+                "New-Item -ItemType Junction -Path $env:TEST_LINK -Target $env:TEST_TARGET | Out-Null"],
+                env=env, capture_output=True, timeout=15)
+            self.assert_result(result, True)
+        else:
+            link.symlink_to(target, target_is_directory=True)
 
     def check_link_target(self, dangling):
         target = self.base / "managed-source"
@@ -169,16 +219,7 @@ source "$installer" "$@"
             dest = self.base / backend / "skills"
             dest.mkdir(parents=True)
             link = dest / SKILL
-            if os.name == "nt":
-                if not PWSH:
-                    self.skipTest("PowerShell required to create a junction")
-                env = dict(os.environ, TEST_LINK=str(link), TEST_TARGET=str(target))
-                result = subprocess.run([PWSH, "-NoProfile", "-Command",
-                    "New-Item -ItemType Junction -Path $env:TEST_LINK -Target $env:TEST_TARGET | Out-Null"],
-                    env=env, capture_output=True, timeout=15)
-                self.assert_result(result, True)
-            else:
-                link.symlink_to(target, target_is_directory=True)
+            self.make_directory_link(link, target)
             if dangling:
                 (target / "marker").unlink()
                 target.rmdir()

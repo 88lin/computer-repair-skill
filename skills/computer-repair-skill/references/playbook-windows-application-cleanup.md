@@ -2,7 +2,7 @@
 name: windows-application-cleanup
 description: Audit and clean regenerable Windows app caches or duplicates while preserving profiles, chat data, and credentials
 platform: windows
-last_reviewed: 2026-09-29
+last_reviewed: 2026-12-24
 author: computer-repair-skill-maintainers
 source: local
 ---
@@ -46,6 +46,8 @@ Apparent size is an upper bound on reclaimable space. NTFS hard links, volume Da
 
 ### 3. Use explicit scopes
 Prefer the owning application's documented cleanup or a reviewed, version-specific scope. Do not recursively match `*.tmp`, `*.cache`, `node_modules`, or an entire application root. A scope must state its positive targets and redlines, and must be safe when a directory is absent or a junction is present.
+
+Treat game and embedded browser folders named `*_cache` as mixed data until proven otherwise. Preserve account state, site storage, offline content and saved games. Prefer the app's cache-only control. If the control also clears site data, stop and explain the difference.
 
 For each reviewed rule, run a read-only preview first. Show the concrete files, registry values, exclusions, warnings, total bytes and locked/skipped items. If a rule cannot distinguish cache from profile state, keep it report-only.
 

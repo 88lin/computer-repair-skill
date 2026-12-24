@@ -2,7 +2,7 @@
 name: windows-large-folder-management
 description: Discover, lazily size, and safely offload selected Windows system or application folders
 platform: windows
-last_reviewed: 2026-09-29
+last_reviewed: 2026-12-24
 author: computer-repair-skill-maintainers
 source: local
 ---
@@ -27,6 +27,8 @@ After the initial list is visible, run bounded asynchronous size scans with `win
 
 Use [windows-storage-scan.md](windows-storage-scan.md) for coverage fields and snapshot drill-down. Scan limits and display limits are different: an unmeasured child remains `pending/unknown`, and a truncated tree cannot be used to verify the entire folder.
 
+For a migrated folder, show the Junction and the verified target volume separately. Measure the approved target directly once, never by following the link during traversal. Attribute those bytes only to the target volume. Label historical sizes with their timestamp if the volume is offline. Report retained source backups separately and measure the actual free-space change.
+
 For each folder classify it as `system-managed`, `application-state`, `regenerable-cache`, `synchronized-user-data`, `backup/VM`, or `unknown`. A large result remains report-only until the owner and desired action are clear.
 
 ### 3. Plan a move or cleanup
@@ -40,7 +42,7 @@ For Git workspaces, build outputs, service data or models, apply [windows-storag
 Store custom-folder and application-template definitions as versioned, atomically written data. A template must include the literal path rule, owner, category, exclusions, last review date, and whether it is eligible for migration, cleanup, or inventory only. Keep reports privacy-preserving: paths may be redacted and file contents are never needed for sizing.
 
 ## Verification
-Re-run the same path inventory and size scan after an approved move. Verify the Junction target, byte totals, original workflow, synchronization state, and manifest. Report inaccessible entries, locked files, stale templates, and folders whose size changed during scanning.
+Re-run the same path inventory and size scan after an approved move. Verify byte totals, original workflow, synchronization state and manifest. For a Junction, verify the exact target. For a redirected Known Folder, check the Windows location and localized display name. Report inaccessible entries, locked files, stale templates and folders whose size changed during scanning.
 
 ## Caveats
 - Lazy sizing improves responsiveness but can be stale; record scan start/end times and do not use an old size for a destructive plan.

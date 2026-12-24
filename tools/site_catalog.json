@@ -217,12 +217,12 @@
       "emoji": "🩺",
       "title_zh": "Windows 应用生命周期审计",
       "title_en": "Windows Application Lifecycle Audit",
-      "detail_zh": "WinGet、Chocolatey、Appx、来源、发布者和残留",
-      "detail_en": "Audit Windows app install/uninstall candidates by exact package ID, publisher, source, and reversible verification",
-      "triggers_zh": "应用安装/卸载、WinGet/Chocolatey/Appx、残留审计",
+      "detail_zh": "核对软件版本和安装范围，验证更新结果与卸载残留",
+      "detail_en": "Match package ID, edition and install scope, then verify the update or check for uninstall residue.",
+      "triggers_zh": "应用安装/更新/卸载、WinGet/Chocolatey/Appx、Steam 游戏目录、残留审计",
       "prompt_zh": "审计这台电脑装了什么应用，先不要卸载。",
       "prompt_en": "Audit what apps are installed on this machine — do not uninstall anything yet.",
-      "when_en": "Use when the user wants to remove bloatware, review installed applications,"
+      "when_en": "Review installed apps, compare WinGet and Chocolatey offers, identify a Steam game folder or verify an install, upgrade or removal."
     },
     "playbook-windows-new-device-intake.md": {
       "emoji": "🩺",
@@ -651,7 +651,7 @@
       "triggers_zh": "安装、引导、网关、渠道和总体验证",
       "prompt_zh": "帮我安装 OpenClaw，先检查 Node.js 和端口。",
       "prompt_en": "Install OpenClaw for me — check Node.js and the ports first.",
-      "when_en": "User wants to install OpenClaw, set up an AI assistant on WhatsApp/Telegram/"
+      "when_en": "Install OpenClaw or set up an assistant on WhatsApp, Telegram, Feishu or Discord."
     },
     "playbook-setup-openclaw-install-node.md": {
       "emoji": "🦞",
@@ -695,7 +695,7 @@
       "triggers_zh": "飞书内置插件，机器人身份",
       "prompt_zh": "给 OpenClaw 加飞书机器人，凭据不要出现在聊天记录里。",
       "prompt_en": "Add a Feishu bot to OpenClaw — credentials must not end up in the chat log.",
-      "when_en": "User wants to connect Feishu/飞书 to OpenClaw, set up a Feishu chatbot,"
+      "when_en": "Connect Feishu to OpenClaw or set up a Feishu chatbot."
     },
     "playbook-setup-openclaw-add-feishu-official.md": {
       "emoji": "🦞",
@@ -706,7 +706,7 @@
       "triggers_zh": "飞书官方插件，用户身份与文档能力",
       "prompt_zh": "配置飞书官方插件，先说明权限范围和回滚方法。",
       "prompt_en": "Set up the official Feishu plugin — explain the permission scope and rollback first.",
-      "when_en": "User wants the Feishu official plugin, needs document/calendar/task capabilities"
+      "when_en": "Use the official Feishu plugin for documents, calendars, tasks or actions under the user's identity."
     },
     "playbook-setup-openclaw-add-telegram.md": {
       "emoji": "🦞",
@@ -761,7 +761,7 @@
       "triggers_zh": "停止服务并卸载 OpenClaw",
       "prompt_zh": "卸载 OpenClaw，先列出服务、配置和数据目录，确认后再删。",
       "prompt_en": "Uninstall OpenClaw — list services, config and data directories, then delete after I confirm.",
-      "when_en": "User wants to uninstall OpenClaw, remove OpenClaw, mentions \"openclaw killer\","
+      "when_en": "Uninstall OpenClaw or review the remaining services, profiles and configuration files."
     }
   }
 }

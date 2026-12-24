@@ -17,6 +17,15 @@ import release_notes
 
 
 class GeneratorTests(unittest.TestCase):
+    def test_static_rows_link_to_sources_in_both_languages(self):
+        artifacts = build_site.build()
+        for path in (build_site.ZH_PAGE, build_site.EN_PAGE):
+            page = artifacts[path]
+            table = page.split('<tbody id="pbBody">', 1)[1].split("</tbody>", 1)[0]
+            for item in extract_data.build_data()["playbooks"]:
+                url = f'https://github.com/88lin/computer-repair-skill/blob/main/skills/computer-repair-skill/references/{item["file"]}'
+                self.assertTrue(f'href="{url}"' in table, (path.name, item["file"]))
+
     def test_rebuild_missing_data_artifact(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -71,6 +80,22 @@ class GeneratorTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as error:
                 release_notes.main()
             self.assertEqual(error.exception.code, 2)
+
+    def test_release_requires_one_dated_section_and_an_exact_agent_version(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            changelog, agent = root / "CHANGELOG.md", root / "openai.yaml"
+            skill = root / "SKILL.md"
+            skill.write_text("---\nversion: 1.2.0\n---\n", encoding="utf-8")
+            with patch.multiple(release_notes, CHANGELOG=changelog, SKILL=skill, AGENT=agent):
+                for heading in ("## [1.2.0]", "## [1.2.0] - 2026-02-30",
+                                "## [1.2.0] - 2026-02-01\n\nOne\n\n## [1.2.0] - 2026-02-02"):
+                    with self.subTest(heading=heading), self.assertRaises(SystemExit):
+                        changelog.write_text(heading + "\n\nBody\n", encoding="utf-8")
+                        release_notes.extract_section("1.2.0")
+                agent.write_text('version: "1.2.0-rc1"\n', encoding="utf-8")
+                with self.assertRaises(SystemExit):
+                    release_notes.read_skill_version()
 
 
 if __name__ == "__main__":

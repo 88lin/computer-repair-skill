@@ -43,7 +43,7 @@ source: local
 - 数量统计只包含可执行 Playbook；`playbook-authoring.md` 和 `playbook-index.md` 是参考文档，不计入 64 个 Playbook。
 - `Tools referenced` 中声明的语义工具必须已在 `tool-contract.md` 或对应平台映射的表格中登记，并与自身 `platform` 一致：`platform: all` 的 Playbook 只声明通用工具，不声明 `win_*`/`mac_*`/`linux_*` 专属别名。
 - `last_reviewed` 填实际复核日期，不能填未来日期。
-- 新增、重命名或重新复核 Playbook 后，结构与复核元数据由 `tools/extract_data.py` 从 frontmatter 和路由索引重新生成；只需把双语标题、描述和示例提问写进 `tools/site_catalog.json`，不要手工编辑 `docs/assets/js/playbooks.js`。随后运行 `python scripts/sync_docs_table.py` 重建官网的无 JS 回退表格。
+- 新增、重命名或重新复核 Playbook 后，结构与复核元数据由 `tools/extract_data.py` 从 frontmatter 和路由索引重新生成。只需把双语标题、描述和示例提问写进 `tools/site_catalog.json`，不要手工编辑 `docs/assets/js/playbooks.js`。随后运行 `python tools/build_site.py` 重建双语页面和无 JS 回退表格。
 - 官网新增带 `data-i18n` 的文案时，必须在 `tools/i18n_en.json` 补上对应英文；缺失或多余的键都会导致验证失败。
 - Markdown 表格单元格里的行内代码遇到竖线要写成 `\|`，否则会被解析成额外单元格。
 - 给出激活条件、快速只读检查、标准诊断路径、修复前确认、验证、限制和升级信息。
@@ -65,12 +65,7 @@ python -m unittest discover -s tests -p "test_*.py"
 路由索引或 `tools/site_catalog.json` 后，先运行 `python tools/extract_data.py` 更新
 它，再运行上面的 `--check`；不要直接手工编辑压缩后的 JavaScript。
 
-`docs/index.html` 里的无 JavaScript 回退表格同样是派生产物。站点数据变化后重建它：
-
-```bash
-python scripts/sync_docs_table.py
-python tools/build_site.py
-```
+两种语言的静态表格共用生成器，标题直接链接到对应 Playbook。数据加载成功后，浏览器会换成详情按钮。`python scripts/sync_docs_table.py` 仍可单独更新中文表格。
 
 中文页是唯一需要手工编辑的页面。`docs/en/index.html`、两个页面里的 JSON-LD、
 `docs/sitemap.xml` 和 `docs/llms.txt` 都由中文页加 `tools/i18n_en.json` 的译文生成，
@@ -108,7 +103,7 @@ python tools/build_site.py
 ## 发布版本
 
 版本号写在 `skills/computer-repair-skill/SKILL.md` 与 `skills/computer-repair-skill/agents/openai.yaml`，
-两处必须一致，且 `CHANGELOG.md` 要有对应的 `## [x.y.z] - YYYY-MM-DD` 条目——校验器会检查这三点。
+两处都要有唯一的顶层版本号且内容一致。`CHANGELOG.md` 中该版本需要唯一的 `## [x.y.z] - YYYY-MM-DD` 标题、有效日期和非空正文。校验和发布共用同一套检查。
 `docs/llms.txt` 里也带版本号，改完版本记得跑一次 `python tools/build_site.py`。
 
 具备这些之后不需要手工打 tag：改动合入 `main` 后，`Release` 工作流会自动创建

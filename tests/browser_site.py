@@ -38,6 +38,16 @@ def run(channel: str | None, output: Path | None) -> None:
                 expect(page.locator('#pbChips [data-cat=""]')).to_be_focused()
 
                 search = page.locator("#pbSearch")
+                # A quick filter click must use the latest text and retain focus.
+                search.evaluate("""node => {
+                    node.value = 'windows-bitlocker-recovery-triage';
+                    node.dispatchEvent(new Event('input', { bubbles: true }));
+                    document.querySelector('[data-plat="windows"]').click();
+                }""")
+                page.wait_for_timeout(200)
+                expect(windows).to_be_focused(timeout=1000)
+                expect(page.locator("#pbBody tr")).to_have_count(1)
+                page.locator("[data-clear]").click()
                 search.fill("bitlocker")
                 expect(page.locator('#pbBody tr[data-id="windows-bitlocker-recovery-triage"]')).to_be_visible()
                 search.fill('<script>alert("test")</script>')
@@ -55,6 +65,10 @@ def run(channel: str | None, output: Path | None) -> None:
                 page.keyboard.press("Escape")
                 expect(first).to_be_focused()
                 expect(page.locator("#modal")).to_be_hidden()
+                page.locator("#pbBody .pb-r").first.click()
+                expect(page.locator("#modal")).to_be_visible()
+                page.keyboard.press("Escape")
+                expect(first).to_be_focused(timeout=1000)
 
                 tabs = page.locator("#installTabs .tab")
                 tabs.first.focus()
@@ -95,12 +109,14 @@ def run(channel: str | None, output: Path | None) -> None:
                 static_page.goto((ROOT / relative).as_uri())
                 expect(static_page.locator("#pbBody tr")).to_have_count(64)
                 expect(static_page.locator("#pbBody tr").first).to_be_visible()
+                expect(static_page.locator("#pbBody a.pb-open[href]")).to_have_count(64)
                 fallback.close()
             page.route("**/playbooks.js", lambda route: route.abort())
             page.goto((ROOT / "docs/index.html").as_uri())
             page.wait_for_load_state("networkidle")
             assert page.evaluate("typeof window.CRS_DATA") == "undefined"
             expect(page.locator("#pbBody tr")).to_have_count(64)
+            expect(page.locator("#pbBody a.pb-open[href]")).to_have_count(64)
             page.unroute("**/playbooks.js")
 
             # Hover and keyboard focus are independent reasons to pause the prompt strip.

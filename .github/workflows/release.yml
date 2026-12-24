@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "skills/computer-repair-skill/SKILL.md"
+      - "skills/computer-repair-skill/agents/openai.yaml"
       - "CHANGELOG.md"
   workflow_dispatch:
 

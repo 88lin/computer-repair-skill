@@ -14,6 +14,8 @@ Baseline commit: e5e5536bcb925358d65d8dc6812ee6c49722373b
 Re-reviewed 2026-09-09 at d5e3a818a2a15afa96ece458f90e21ebed6c47ad: the upstream
 playbooks and the playbook authoring guide are unchanged since the baseline
 commit, so the 37 bundled playbooks remain current.
+The upstream default branch still pointed to d5e3a818 on 2026-12-24.
+Local adaptations include additional data-preservation guidance.
 
 The following repositories were reviewed on the listed commit or supplied
 working tree. Only behavioral observations and safety boundaries were used; no
@@ -36,11 +38,15 @@ code, asset, binary, or installer source for this project.
   MIT; re-reviewed 2026-09-09 at 9df539ca504ab0ec38f550fa53b07148bc93ce75
   (26.08.03, Classic 1.16.206); re-reviewed 2026-11-29 at
   34625475a08445ae8f5e1aecf51db9fdbe7f84bd for rules without selection defaults
+  Re-reviewed 2026-12-24 at 711a022c4eed60fc5e0410c494188687903eb383 for
+  deselection, exclusions, filtered warnings, imported actions and account data
 - Chunyu33/viap supplied working tree reviewed 2026-08-05 (no Git metadata available)
   MIT; only migration, recovery, folder-management, and residue-cleanup
   behavior and safety boundaries were used; no source code or assets copied.
   Re-reviewed 2026-11-29 at d0611a7fadaca1afaaeb81b46938339556babecf (v1.3.4)
   for interrupted migration, unavailable target volumes, and uninstall verification
+  Re-reviewed 2026-12-24 at 67e5b4d77ef8f77edfd6bc2694e4a3b310be5dab for
+  Steam library identity, localized folder names and migrated folder sizes
 - cccyd2003-qwq/pinkbin main @ dc5585560f4e87a016853097573baa43699d4e3f
   MIT
 - yqxie1991/WxCleaner main @ 359013fb2da473f2a7ef123f420acf699eb4ec30
@@ -49,8 +55,12 @@ code, asset, binary, or installer source for this project.
   deletion, and the deliberate absence of a default Linux data path were used
 - itsfatduck/optimizerDuck master @ 01e79f6c79072acda06f741e326893251efaadfa
   GPL-3.0; re-reviewed 2026-09-09 at 5aea6522248e71ef30765a3f8a9693adb8a95224
+  Re-reviewed 2026-12-24 at d6d8f45bccca40e5fa5aa36446f2d994a031ac42 for
+  ancestor checks and independent rollback retries
 - memstechtips/Winhance main @ f23d554eb2d6400b1827bcc46b91294ffa53fbc9
   PolyForm Shield 1.0.0
+  Re-reviewed 2026-12-24 at 5c2b70091b70e5ab654055ad667cd2bf2b56d4fe for
+  configuration prerequisites, package edition matching and update verification
 - ZyperWave/ZyperWinOptimize main @ d20e78bbd906fa179e4cc9f5107b502da5967aa9
   No license file found in the reviewed tree
 - corbindavenport/just-the-browser main @ 182c93fa777a9cdf46b4d66f399147810580c28e
@@ -65,6 +75,8 @@ code, asset, binary, or installer source for this project.
   MIT
 - ostafen/digler main @ 11fdfe6640f914e260128e3c3cf5d63466cec2a2
   MIT; re-reviewed 2026-09-09 at 2f62fc7e90f5c4123e0f0fa9a31c0128bfffc32c
+  Re-reviewed 2026-12-24 at fdca9020905c4cec741d2802eb6a19be468a8336 for
+  partition-relative versus image-relative offsets and raw device capacity
 - orange2ai/disk-raccoon main @ c44ef19042ad7a734154fe2b2ce9fcda1c38adcc
   MIT; reviewed 2026-09-09; only observed macOS cache-boundary facts (which
   sibling directories are regenerable versus session/message state) and the

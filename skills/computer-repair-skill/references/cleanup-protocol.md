@@ -48,9 +48,11 @@
 
 ## 执行与批次
 
-用户确认时引用固定的 finding ID 和目标列表。对每一项：
+确认前列出所有待执行的 finding ID、实际目标和警告，包括被搜索、筛选或分页隐藏的选中项。无法展示完整范围时停止。执行范围取已批准清单与当前仍选中目标的交集，再扣除最新排除项和白名单。取消勾选或新增排除立即生效，即使其他规则也命中了同一路径。不得用父目录操作间接处理已排除的子项。新选项、放宽排除或规则版本变化都要重新预览和确认。
 
-1. 重新检查目标存在、路径未越界、大小/哈希或原状态未改变。
+对每一项：
+
+1. 从卷根逐段复核路径，包括用户直接指定的扫描根及其祖先。拒绝未解析的父目录跳转、联接或符号链接。对照预览时的卷与文件身份、类型、大小/哈希或原状态，路径已被替换或无法复核时跳过并记录。
 2. 先备份：注册表导出，文件移动到回收站/隔离目录，服务保存启动类型与状态，计划任务保存 XML 与启用状态。
 3. 备份文件可读取后才执行单项动作；失败时保留原状并记录原因。
 4. 执行后立即复核该项，记录退出码、动作时间、恢复位置和新状态。
@@ -69,15 +71,16 @@
 
 文件处理量、预计可回收空间和卷空闲字节的实测差值分别报告。同盘回收站或隔离目录仍占用空间，不能把移入其中的字节算作已释放；跨卷备份还要报告目标卷占用。后台写入可能让实测差值为负，保留原值和采样时间，不用处理量覆盖它。
 
-批次恢复部分失败时，成功项与失败项分别记录：失败项保留在批次中并可单独重试，不能因为整批标记完成而丢弃，也不能在恢复未通过验证前删除备份。删除任何备份前先确认对应目标已恢复并复核通过。
+批次恢复部分失败时，保留失败记录、备份和最近一次成功检查点。仅重试相互独立的项。同一目标有多次变更时按逆序恢复，较新的记录未解决、目标已被用户修改或检查点写入失败时，暂停该目标的后续恢复。删除任何备份前先确认对应目标已恢复并复核通过。
 
 ## 来源与参考
 
 以下项目仅作为行为与安全边界参考，不复制其代码或运行时。括号内是本 Skill 最近一次只读复核的上游版本：
 
 - RogueCleaner（v2.0.16，2026-09-09 复核）：<https://github.com/aakk007/RogueCleaner>
-- FluentCleaner（3462547，2026-11-29 复核）：<https://github.com/builtbybel/FluentCleaner/tree/34625475a08445ae8f5e1aecf51db9fdbe7f84bd>
-- WindowsCleaner（6e7c133，2026-11-29 复核）：<https://github.com/darkmatter2048/WindowsCleaner/tree/6e7c133768a61f2d5facecace1226c1251ed2e5a>
+- FluentCleaner（711a022，2026-12-24 复核）：<https://github.com/builtbybel/FluentCleaner/tree/711a022c4eed60fc5e0410c494188687903eb383>
+- optimizerDuck（d6d8f45，2026-12-24 复核）：<https://github.com/itsfatduck/optimizerDuck/tree/d6d8f45bccca40e5fa5aa36446f2d994a031ac42>
+- WindowsCleaner（733fae8，2026-12-24 复核）：<https://github.com/darkmatter2048/WindowsCleaner/tree/733fae885c153ec9c193d19278cff8b014f5764d>
 - WxCleaner（跨平台版本，2026-09-09 复核）：<https://github.com/yqxie1991/WxCleaner>
 - disk-raccoon（c44ef19，2026-09-09 复核）：<https://github.com/orange2ai/disk-raccoon>
 - windows-disk-cleaner-skill（ea986d4，2026-09-29 复核）：<https://github.com/std-microblock/windows-disk-cleaner-skill>
@@ -90,6 +93,6 @@ WindowsCleaner 新版把重叠规则合并到同一次遍历。本 Skill 在预�
 
 WxCleaner 的“按大小分组 → 前缀哈希 → 全量 SHA-256”三级去重和跨平台回收站删除适合迁移，`windows-application-cleanup`、`macos-application-cleanup` 和 `linux-application-cleanup` 都按此执行。它在 Linux 上刻意不提供默认数据路径，这条同样保留：Linux 侧的应用数据根必须从运行进程、包文件清单和用户配置实际发现，不从 Windows 或 macOS 布局推断。
 
-disk-raccoon 是一个同形态的 macOS 缓存清理 Skill，其“缓存地图”里经实测的相邻目录边界已并入 `macos-application-cleanup`：可删的 `Service Worker` 与同级不可删的 `IndexedDB`、Telegram 的 `postbox/media` 与 `postbox/db`、飞书的 `profile_explorer` 与 `profile_main`/`sdk_storage`，以及“微信等沙盒应用优先走 App 内存储管理入口”。它记录的两条反面做法不采纳：用脚本运行时绕过宿主对删除命令的护栏，以及把 `kill -9` 当作清理前置步骤——两者都已写入 `safety-policy.md` 的拒绝项。
+disk-raccoon 提供了区分相邻目录用途的线索。Telegram 的媒体与消息库、飞书的临时文件与登录状态要分别核实，微信等沙盒应用优先用应用内存储管理。浏览器 `Service Worker` 可能包含离线数据和注册状态，与 `IndexedDB` 一样默认保护。禁止绕过宿主删除护栏或把强制退出当作清理前提。
 
 windows-disk-cleaner-skill 的扫描后端与完整度披露、索引/展示分离、Git 本地状态核查、持久数据用途确认和空间实测已融入 Windows 存储流程。其原始扫描默认提权、专用 GUI 确认和永久删除是上游产品设计，本项目保持宿主工具映射、普通权限优先与可恢复清理；不捆绑其 Rust/Slint 程序，也不把撤销标记当作文件恢复。

@@ -2,7 +2,7 @@
 name: linux-disk-space-recovery
 description: Reclaim Linux disk space and inodes by measuring filesystems, cleaning native caches, and verifying services
 platform: linux
-last_reviewed: 2026-07-26
+last_reviewed: 2026-12-24
 author: computer-repair-skill-maintainers
 source: local
 ---
@@ -13,7 +13,7 @@ source: local
 User reports a full filesystem, inode exhaustion, package/update failures, runaway logs, container storage growth, or asks to reclaim Linux disk space safely.
 
 ## Quick check
-Run `linux_disk_usage` and record `df -hT` plus `df -i`. Identify the exact filesystem, mount point, device, free bytes, free inodes, and whether the environment is a host, container, VM, or WSL.
+Identify the filesystem, actual mount point, device and environment (host, container, VM or WSL). With GNU tools, run `df -B1 -T -- '<MOUNT>'` and `df -i -- '<MOUNT>'` separately through `linux_disk_usage`. Substitute the verified literal path. Record available bytes and inodes with timestamps. If a tool lacks these options, record its native units and rounding. Mark unavailable counters as unknown.
 
 ## Standard diagnostic path
 
@@ -23,12 +23,12 @@ Run `linux_disk_usage` and record `df -hT` plus `df -i`. Identify the exact file
 - Filesystem appears full but `du` is smaller: check deleted-open files, snapshots, reserved blocks, mount boundaries, and hidden data beneath mounts.
 
 ### 2. Measure within one filesystem
-Start at the affected mount and stay on that filesystem:
-```
-du -x -d 1 -h '<MOUNT>' 2>/dev/null | sort -h
+Review nested mounts first. A same-device bind mount can cross the approved boundary despite `-x`. Exclude such paths or inspect only verified children. With GNU tools, measure allocated bytes in the approved tree:
+```bash
+du -x -d 1 -B1 -- '<MOUNT>'
 ```
 
-Descend only into the largest measured directory. Set a time budget and preserve permission errors in the report. Do not cross into network, pseudo, container, or backup mounts unintentionally.
+Capture the exit status and access errors before sorting the results. Omit the root total when ranking children. The depth limit controls the displayed rows, not how far the scan reads. Set a time budget and mark inaccessible, timed-out or missing subtrees as incomplete. Never use a partial scan to approve deletion.
 
 ### 3. Check deleted-open files
 When `df` and `du` disagree, run `lsof +L1` if available. A process can hold disk blocks after a file is unlinked.
@@ -45,7 +45,7 @@ Measure before cleanup:
 - language/package caches owned by the user
 - VM images, database files, backups, and snapshots
 
-Use the owning tool's dry-run, list, or prune report. Do not remove files directly from package, database, container, or journal internals.
+Use the owning tool's read-only listing or documented dry run. For Docker, verify the engine context first and inspect `docker system df -v`. Preserve stopped containers and their writable layers until ownership and recoverability are established. A prune command can delete data. Do not use it for inventory or remove files directly from managed stores.
 
 ### 5. Propose a tiered cleanup
 Show exact targets, owner, last use, regeneration path, expected bytes/inodes, and rollback:
@@ -63,7 +63,7 @@ Obtain approval for concrete targets. Follow `safety-policy.md` before deletion:
 For remote systems, preserve enough free space for logs and package operations before attempting larger repairs. Avoid restarting the service carrying the current session without a recovery path.
 
 ## Verification
-Re-run `df -hT`, `df -i`, and the original failed workflow. Report exact before/after bytes and inodes. Verify every service whose logs, cache, packages, or process state changed.
+Repeat the same measurements on the same mount and retry the original workflow. Report before/after available bytes and inodes separately from bytes processed. Same-filesystem Trash and quarantine retain the files and their blocks. Verify every service whose logs, cache, packages, or process state changed.
 
 ## Caveats
 - Sparse files, snapshots, reflinks, reserved blocks, and copy-on-write storage complicate apparent sizes.

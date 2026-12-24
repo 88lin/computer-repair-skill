@@ -1,8 +1,8 @@
 ---
 name: windows-application-lifecycle-audit
-description: Audit Windows app install/uninstall candidates by exact package ID, publisher, source, and reversible verification
+description: Audit Windows app installs, updates and removals by package ID, publisher, edition and scope
 platform: windows
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-24
 author: computer-repair-skill-maintainers
 source: local
 ---
@@ -11,7 +11,7 @@ source: local
 
 ## When to activate
 Use when the user wants to remove bloatware, review installed applications,
-install a named package, compare WinGet and Chocolatey candidates, or check
+install or update a named package, compare WinGet and Chocolatey candidates, or check
 whether an uninstall left services, startup entries or files behind.
 
 ## Quick check
@@ -35,6 +35,17 @@ For every candidate record:
 Use `win_package_inventory`, `win_app_list` and `win_persistence_snapshot`.
 The same display name from two sources is two separate candidates until the
 publisher, ID and version match.
+
+For upgrades, also match edition, architecture, user/machine scope and channel.
+A shared product code can match both Free and Pro. Skip conflicting offers or
+unknown installed versions. Keep results from working sources and report each
+failed source as missing coverage.
+
+For a Steam game, a shortcut to the client does not identify the game folder.
+Match the AppID against the selected library's `steamapps/appmanifest_<id>.acf`
+and confirm the install path in Steam. Never attribute the client root or a
+shared library to one game. Use Steam's own move or uninstall controls and
+check local saves and mods separately.
 
 ### 2. Review the candidate before changing state
 For installation, inspect the official source, exact version, installer URL,
@@ -71,6 +82,11 @@ An uninstaller can exit its launcher or remove the main executable while a
 worker is still deleting files. Before scanning residue, use bounded checks of
 related processes and changes to the app directory. Report the verification as
 pending if activity continues or completion requires a reboot.
+
+After an upgrade, query the installed version in the original scope and
+refresh the exact offer. A deferred Store registration or required restart
+stays pending. An unchanged version with the same offer needs investigation,
+even when the installer returned zero. A newer offer is a separate decision.
 
 Re-enumerate the package by exact ID, inspect services/startup/tasks and the
 uninstall registry entry, then test the user's stated workflow. Do not delete

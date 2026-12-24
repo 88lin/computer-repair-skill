@@ -2,7 +2,7 @@
 name: disk-space-recovery
 description: Reclaim disk space on macOS — measure, audit, clean cache-class data, report freed bytes
 platform: macos
-last_reviewed: 2026-09-28
+last_reviewed: 2026-12-24
 author: upstream-maintainers
 source: bundled
 emoji: 💾
@@ -14,23 +14,23 @@ emoji: 💾
 Explicit: "clean up my storage", "free disk space", "find space hogs", "check storage", "storage almost full", "low storage", "can't install update". Symptom-driven: Mac feels slow AND free space is below the healthy target.
 
 ## Scope
-**In**: cache-class data — package managers, Xcode/simulators/DerivedData, app caches (Slack, Discord, Code, Cursor), Trash, old logs, stale incomplete downloads, old macOS installers.
-**Out (redirect)**: moving files to cloud — that means *offload* (copy → verify the copy exists → only then delete local), never straight-delete; uninstalling apps (Applications folder for now); Photos/Mail/Messages bodies (TCC — System Settings → Storage). If a quota forces touching irreplaceable data, stop and surface it — do not delete it to hit a number.
+**In**: review regenerable app and developer caches. Inventory Trash, logs, downloads and installers separately.
+**Out (redirect)**: for cloud offload, verify a usable independent copy and confirm the provider's “free up space” behavior. Deleting a synced file can also delete the remote copy. Get separate approval for local eviction. Route app removal and Photos/Mail/Messages storage to the appropriate app or System Settings.
 
 ## Heuristics
 - ≥20% free → healthy, don't push cleanup.
 - 10–20% → tight, cleanup recommended.
 - <10% → critical; APFS performance degrades.
-- macOS major updates need 15–30 GB free regardless of percent.
+- Check the actual installer space requirement for the current version and upgrade path.
 - Approval covers only the displayed targets and actions; newly discovered targets require a new preview.
-- ~0 bytes freed → run the holder diagnostic, surface the process, ask user to quit. Don't auto-quit. Don't loop.
+- Expect no gain from moving data to Trash or quarantine on the same volume. For an unexpected discrepancy, check shared blocks, snapshots and open files without quitting apps or emptying Trash.
 
 ## Pipeline
 1. **Measure**: `mac_disk_usage` + `disk_audit`. If healthier than target AND the prompt was symptom-driven (not explicit), say so and stop.
 2. **Propose**: read [cleanup-protocol.md](cleanup-protocol.md) and [macOS application cleanup](playbook-macos-application-cleanup.md). List each literal target, ownership evidence, size, exclusions, impact and recovery path. No cache category is automatically authorized.
 3. **Execute**: after approval, recheck each target and move only the approved items to Trash or a same-volume quarantine with a manifest. Stop that item if backup or path verification fails. Native cache-clean commands can permanently discard data; explain that limitation and obtain specific approval before using one.
 4. **Verify**: re-run `mac_disk_usage`; compute delta vs step 1.
-5. **Report** via SPA findings: starting free, ending free, per-category freed, items skipped with reason. If target not met, ONE concrete next move — not a list.
+5. **Report** starting and ending free bytes, measured change per volume, bytes handled per category and skipped items with reasons. If the target is unmet, suggest the next check.
 
 ## Recipes
 
@@ -49,9 +49,9 @@ reset all simulators or stop active devices as a disk cleanup shortcut. Removal 
 reviewed device requires its exact UDID, a recovery plan and separate approval.
 On `currently in use` / `Failed to eject`, report the holding process and stop that item.
 
-**Holder diagnostic** (use when a row returns ~0 freed; replace the path with the actual cleanup target):
+**Holder diagnostic** (for a bounded, existing directory with suspected open files; preserve access errors):
 ```bash
-lsof +D /absolute/path/to/check 2>/dev/null | awk 'NR>1 {print $1}' | sort -u | head
+lsof -F c +D /absolute/path/to/check
 ```
 
 **Cloud provider detection** (when user mentions cloud):
@@ -61,9 +61,9 @@ ls -la ~/Library/CloudStorage/ ~/Library/Mobile\ Documents/ 2>/dev/null
 Folder hints: `GoogleDrive-*`, `Dropbox`, `OneDrive*`, `com~apple~CloudDocs` (iCloud).
 
 ## Critical exclusions
-Deletes inside protected trees (Application Support, Containers, Messages, etc.) are **gated by the harness**: you must inspect a folder (`ls`/`du`) before deleting it, and blind wildcard sweeps like `rm -rf .../Application Support/*` are held back — enumerate and remove specific, inspected subdirs instead. Refuse even with user blessing:
+Inspect specific directories with metadata tools. Never rely on the host to intercept broad deletions. Exclude the following from cache cleanup:
 - `~/.claude/`, `~/.local/share/claude/`, `~/Library/Application Support/Codex/`, `~/Library/Logs/com.openai.codex/` — AI assistant state and history (Claude Code, Codex Desktop).
-- `~/Library/Application Support/{Code,Cursor,Zed}/User/` — editor settings (Cache* subdirs are fine).
+- `~/Library/Application Support/{Code,Cursor,Zed}/User/` — editor settings, including unverified cache-like subdirectories.
 - `~/Library/Application Support/{1Password,Bitwarden,Dashlane}/` — credential vaults.
 - `~/Library/Application Support/Spotify/` (incl. `PersistentCache/`) — offline music.
 - `~/Library/Application Support/Final Cut Pro/`, `*.fcpbundle/Original\ Media/`, `*.flexolibrary` — irreplaceable media.
@@ -72,16 +72,16 @@ Deletes inside protected trees (Application Support, Containers, Messages, etc.)
 - `~/Library/Application Support/MobileSync/Backup/` — iOS device backups.
 - `~/Documents/`, `~/Desktop/`, `~/Movies/`, `~/Music/`.
 - Any `<App>.app/Contents/Frameworks/*/Versions/Current` symlink target or newest version.
-- `~/.docker/Desktop/{vms,data}/` — use `docker system prune` instead.
+- `~/.docker/Desktop/{vms,data}/` and Docker disk images. Inspect the approved local engine's storage breakdown first.
 - `.DocumentRevisions-V100` (anywhere) — macOS document versioning DB.
 - `/Volumes/*/.Trashes/` — external-drive trash.
 
 ## Caveats
-- **Purgeable space** is freed automatically (real available = free + purgeable). **System Data** in About This Mac is mostly auto-managed.
+- Report free, available and purgeable values as labeled by the tool. Available space can already include purgeable bytes. Do not add them again.
 - `disk_audit` is a semantic alias, not a guaranteed background scanner or Diagnostics UI. Map it through `tool-contract.md` and record the scan time and scope.
 
 ## Key signals
-- "Can't install macOS update" → needs 15–30 GB free; run pipeline, retry update.
+- "Can't install macOS update" → check the installer's actual space warning and volume before proposing cleanup.
 - "Disk was fine yesterday" → runaway log or crash loop. Audit `~/Library/Logs` and `~/Library/Logs/DiagnosticReports`.
 - "Already emptied Trash" → big consumers are dev artifacts (Xcode, simulators, Docker) and iOS backups.
 - After the standard pipeline, anything still pinning the drive is usually user media (Photos, iOS backups) or genuinely-needed working files — surface them, don't push deletion.

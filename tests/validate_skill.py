@@ -13,6 +13,10 @@ from urllib.parse import unquote
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+import release_notes
+import build_site
+
 EXTRACT_DATA = REPO_ROOT / "tools" / "extract_data.py"
 SKILL_DIR = REPO_ROOT / "skills" / "computer-repair-skill"
 REFERENCES_DIR = SKILL_DIR / "references"
@@ -25,7 +29,6 @@ MAX_SKILL_DESCRIPTION_CHARS = 600
 MAX_SKILL_DESCRIPTION_WORDS = 80
 # Claude Code 把 description 与 when_to_use 一起注入系统提示，超出上限会被截断。
 MAX_SKILL_TRIGGER_CHARS = 1536
-SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 MAX_PLAYBOOK_DESCRIPTION_CHARS = 120
 OPTIONAL_PLAYBOOK_FIELDS = {"emoji"}
 EXPECTED_LOCAL_PLAYBOOKS = {
@@ -83,7 +86,6 @@ PLATFORM_TOOL_FILES = {
 }
 SITE_PAGE = REPO_ROOT / "docs" / "index.html"
 SITE_I18N = REPO_ROOT / "tools" / "i18n_en.json"
-SITE_FALLBACK_ROW = re.compile(r'<tr class="pb-row" data-id="([^"]+)"><td class="pb-i">(\d+)</td>')
 INDEX_TRIGGER_ROW = re.compile(
     r"(?m)^\|\s*`([^`]+)`\s*\|(.+)\|\s*\[[^\]]*\]\(([^)\s]+)\)\s*\|\s*$"
 )
@@ -245,27 +247,10 @@ def validate_skill_metadata(validation: Validation) -> None:
         validation.check(field in agent_text, f"agents/openai.yaml 缺少 {field[:-1]}。")
     validation.check("$computer-repair-skill" in agent_text, "agents/openai.yaml 的 default_prompt 必须显式调用 Skill。")
 
-    skill_version = metadata.get("version", "")
-    validation.check(
-        bool(SEMVER.match(skill_version)),
-        f"SKILL.md 的 version 必须是 MAJOR.MINOR.PATCH：{skill_version or '缺失'}。",
-    )
-    agent_version_match = re.search(r"(?m)^\s*version:\s*[\"']?([^\"'\s]+)[\"']?\s*$", agent_text)
-    agent_version = agent_version_match.group(1) if agent_version_match else ""
-    validation.check(
-        bool(agent_version), "agents/openai.yaml 缺少 version，无法与 SKILL.md 对齐。"
-    )
-    validation.check(
-        agent_version == skill_version,
-        f"版本号不一致：SKILL.md 为 {skill_version or '缺失'}，agents/openai.yaml 为 {agent_version or '缺失'}。",
-    )
-
-    changelog_path = REPO_ROOT / "CHANGELOG.md"
-    changelog_text = read_text(changelog_path, validation)
-    validation.check(
-        f"## [{skill_version}]" in changelog_text,
-        f"CHANGELOG.md 缺少当前版本条目：## [{skill_version}]。",
-    )
+    try:
+        release_notes.extract_section(release_notes.read_skill_version())
+    except (SystemExit, OSError, UnicodeError) as exc:
+        validation.check(False, str(exc))
 
 
 def validate_playbooks(validation: Validation) -> None:
@@ -659,33 +644,16 @@ def validate_site_fallback_table(validation: Validation) -> None:
     if not data:
         return
 
-    playbooks = data.get("playbooks", [])
-    page = read_text(SITE_PAGE, validation)
-    rows = SITE_FALLBACK_ROW.findall(page)
-    expected = [(entry.get("id", ""), f"{number:02d}") for number, entry in enumerate(playbooks, start=1)]
-    validation.check(
-        rows == expected,
-        f"docs/index.html 的无 JS 回退表格与站点数据不一致（{len(rows)} 行 vs {len(expected)} 条）；"
-        "运行 python scripts/sync_docs_table.py 重建。",
-    )
-
-    for entry in playbooks:
-        for field in ("title_zh", "detail_zh"):
-            value = entry.get(field, "")
-            if not value:
-                continue
-            escaped = (
-                value.replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace('"', "&quot;")
-                .replace("'", "&#39;")
-            )
+    for lang, path in (("zh", SITE_PAGE), ("en", build_site.EN_PAGE)):
+        page = read_text(path, validation)
+        try:
+            expected = build_site.fallback_rows(data, lang)
             validation.check(
-                escaped in page,
-                f"回退表格缺少 {entry.get('id')} 的最新 {field}；"
-                "运行 python scripts/sync_docs_table.py 重建。",
+                f'<tbody id="pbBody">{expected}</tbody>' in page,
+                f"{path.relative_to(REPO_ROOT)} 回退表格已过期，请运行 python tools/build_site.py 重建。",
             )
+        except KeyError as exc:
+            validation.errors.append(f"回退表格缺少站点数据或平台映射：{exc}")
 
 
 def validate_site_i18n(validation: Validation) -> None:

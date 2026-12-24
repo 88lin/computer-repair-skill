@@ -37,7 +37,7 @@
 | `windows-application-cleanup` | Windows | 应用缓存、微信重复文件、浏览器或包缓存、已确认的构建产物 | [playbook-windows-application-cleanup.md](playbook-windows-application-cleanup.md) |
 | `macos-application-cleanup` | macOS | 容器/缓存膨胀、微信重复文件、开发者缓存 | [playbook-macos-application-cleanup.md](playbook-macos-application-cleanup.md) |
 | `linux-application-cleanup` | Linux | XDG/Flatpak/Snap 应用缓存、重复文件、包缓存 | [playbook-linux-application-cleanup.md](playbook-linux-application-cleanup.md) |
-| `windows-application-lifecycle-audit` | Windows | 应用安装/卸载、WinGet/Chocolatey/Appx、残留审计 | [playbook-windows-application-lifecycle-audit.md](playbook-windows-application-lifecycle-audit.md) |
+| `windows-application-lifecycle-audit` | Windows | 应用安装/更新/卸载、WinGet/Chocolatey/Appx、Steam 游戏目录、残留审计 | [playbook-windows-application-lifecycle-audit.md](playbook-windows-application-lifecycle-audit.md) |
 | `windows-new-device-intake` | Windows | 新机验机、官方支持、保修证据和首次设置 | [playbook-windows-new-device-intake.md](playbook-windows-new-device-intake.md) |
 | `linux-disk-space-recovery` | Linux | 文件系统或 inode 用尽、日志与容器存储增长 | [playbook-linux-disk-space-recovery.md](playbook-linux-disk-space-recovery.md) |
 | `local-data-audit` | all | 离职、设备回收、本地敏感数据盘点 | [playbook-local-data-audit.md](playbook-local-data-audit.md) |

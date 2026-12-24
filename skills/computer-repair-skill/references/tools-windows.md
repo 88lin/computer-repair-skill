@@ -104,7 +104,9 @@ CPU 字段通常是进程累计 CPU 时间，不等同于瞬时百分比。需�
 | `win_junction_inspect` | 读取 `Attributes`/`LinkType`/`Target`，必要时对字面路径执行 `fsutil reparsepoint query` | 只读 |
 | `win_junction_remove` | 复核字面路径确为已批准的目录联接，且仍指向该批次记录的目标后，用 `[System.IO.Directory]::Delete($linkPath, $false)` 仅移除联接本身 | 状态变更，先确认 |
 
-`Move-Item` 只有在同一卷内才是重命名。跨卷时它退化为“复制后删除源”，中断或断电会留下部分副本；跨卷搬迁一律按 `win_copy_verify` → 校验字节/哈希 → 再回收源目录的顺序执行，不要用单条 `win_move_file` 承担跨卷数据搬迁。
+执行 `win_copy_verify` 前检查源和目标的所有路径组件、重解析点和云端占位符。`/XJ` 不能代替完整的链接检查，`/COPY:DAT` 也不复制 ACL、所有者或审核信息。预先确认目标权限符合数据要求，需要保留而无法验证时停止。立即记录 `robocopy` 的 `$LASTEXITCODE`，8 及以上表示有复制失败。0 到 7 仍需核对跳过、额外项和不匹配项，逐项对照相对路径、空目录、零字节文件、大小和必要哈希。无法解释的差异禁止切换。
+
+仅在同卷内用 `Move-Item` 切换到已确认空缺的路径。跨卷移动可能失败或变成复制后删除，中断时可能只留下部分副本。跨卷搬迁先复制、校验，再按对应流程确认切换和原件保留期限。不要在校验后自动回收原件。
 
 ```powershell
 $uninstallRoots = @(

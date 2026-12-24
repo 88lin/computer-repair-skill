@@ -78,6 +78,24 @@ class GitStorageAuditTests(unittest.TestCase):
         self.assertNotIn("example.invalid", json.dumps(report))
         self.assertEqual(before, self.snapshot())
 
+    def test_missing_promisor_object_is_not_fetched_from_local_remote(self):
+        tree = self.git("rev-parse", "HEAD^{tree}")
+        remote = self.base / "local.git"
+        self.git("clone", "--bare", "--no-hardlinks", str(self.repo), str(remote))
+        self.git("config", "--file", str(remote / "config"), "uploadpack.allowfilter", "true")
+        self.git("remote", "add", "origin", str(remote))
+        self.git("config", "remote.origin.promisor", "true")
+        self.git("config", "remote.origin.partialclonefilter", "blob:none")
+        (self.repo / ".git/objects" / tree[:2] / tree[2:]).rename(self.base / "withheld")
+        before = self.snapshot()
+        report = auditor.audit(self.repo, timeout=30)
+        self.assertFalse(report["complete"])
+        self.assertFalse(report["status"]["complete"])
+        self.assertEqual(before, self.snapshot())
+        # Positive control: a normal Git lookup can retrieve the object locally.
+        self.assertEqual(self.git("cat-file", "-t", tree), "tree")
+        self.assertNotEqual(before, self.snapshot())
+
     def test_worktrees_and_gitlinks_require_separate_inspection(self):
         linked = self.base / "linked workspace"
         self.git("worktree", "add", "-b", "local-feature", str(linked))
@@ -92,6 +110,39 @@ class GitStorageAuditTests(unittest.TestCase):
         self.assertTrue(linked_report["complete"], linked_report)
         self.assertNotEqual(linked_report["git_dir"], linked_report["common_dir"])
         self.assertTrue(linked_report["external_git_metadata"])
+
+    def test_subdirectory_audit_includes_gitlinks_outside_it(self):
+        child = self.repo / "child"
+        child.mkdir()
+        self.git("update-index", "--add", "--cacheinfo", "160000", self.git("rev-parse", "HEAD"), "module")
+        report = auditor.audit(child, timeout=30)
+        self.assertEqual(report["submodules"]["samples"], ["module"])
+        self.assertIn("check_repository_and_worktree_boundaries", report["risks"])
+
+    def test_index_flags_that_hide_local_changes_make_status_incomplete(self):
+        self.git("update-index", "--assume-unchanged", "tracked.txt")
+        self.git("update-index", "--skip-worktree", ".gitignore")
+        (self.repo / "tracked.txt").write_text("local only\n")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        before = self.snapshot()
+        report = auditor.audit(self.repo, timeout=30, samples=0)
+        self.assertFalse(report["complete"])
+        self.assertFalse(report["status"]["complete"])
+        self.assertEqual(report["index_flags"]["assume_unchanged"], 1)
+        self.assertEqual(report["index_flags"]["skip_worktree"], 1)
+        self.assertEqual(report["index_flags"]["samples"], [])
+        self.assertEqual(before, self.snapshot())
+
+    def test_large_clean_index_retains_late_gitlinks_with_bounded_samples(self):
+        for number in range(35):
+            (self.repo / f"file-{number}").write_text("tracked")
+        self.git("add", ".")
+        self.git("commit", "-m", "bulk")
+        self.git("update-index", "--add", "--cacheinfo", "160000", self.git("rev-parse", "HEAD"), "z-module")
+        with patch.object(auditor, "OUTPUT_LIMIT", 1024):
+            report = auditor.audit(self.repo, timeout=30, samples=1)
+        self.assertEqual(report["submodules"]["samples"], ["z-module"])
+        self.assertTrue(report["complete"], report)
 
     def test_rename_and_unusual_names_do_not_corrupt_counts(self):
         self.git("mv", "tracked.txt", "renamed with spaces.txt")

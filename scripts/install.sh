@@ -80,18 +80,40 @@ resolve_skills_root() {
   esac
 }
 
-script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
-source_dir="$(CDPATH= cd -- "$script_dir/../skills/$skill_name" && pwd -P)"
-[[ -f "$source_dir/SKILL.md" ]] || fail "找不到 Skill 源目录：$source_dir"
+assert_skill_bundle() {
+  local root="$1" links required line routes=0
+  local route_pattern='\]\((playbook-[a-z0-9-]+\.md)\)'
+  links="$(find "$root" -type l -print)" || fail "无法检查 Skill 目录：$root"
+  [[ -z "$links" ]] || fail "Skill 包含链接：$links"
+  for required in SKILL.md LICENSE NOTICE agents/openai.yaml scripts/git_storage_audit.py \
+    references/{playbook-index,playbook-authoring,safety-policy,cleanup-protocol,rule-source-contract,tool-contract}.md \
+    references/{tools-windows,tools-linux,tools-macos,windows-storage-scan,windows-storage-data-guards}.md; do
+    [[ -f "$root/$required" && -s "$root/$required" ]] || fail "Skill 必需文件缺失或为空：$required"
+  done
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" =~ $route_pattern ]]; then
+      required="references/${BASH_REMATCH[1]}"
+      [[ -f "$root/$required" && -s "$root/$required" ]] || fail "Playbook 缺失或为空：$required"
+      routes=$((routes + 1))
+    fi
+  done < "$root/references/playbook-index.md"
+  ((routes > 0)) || fail "未找到有效的 Playbook 路由。"
+}
+
+repo_dir="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)"
+source_dir="$repo_dir/skills/$skill_name"
+[[ ! -L "$repo_dir/skills" && ! -L "$source_dir" ]] || fail "Skill 源目录不能为链接。"
+assert_skill_bundle "$source_dir"
 
 requested_root="$(resolve_skills_root)"
 requested_root="$(expand_user_path "$requested_root")"
 # Reject symlinks (including dangling links) before normalizing away their identity.
 assert_no_links() {
   local cursor="$1"
-  while [[ "$cursor" != / && "$cursor" != . ]]; do
+  while [[ -n "$cursor" && "$cursor" != / ]]; do
     [[ ! -L "$cursor" ]] || fail "安装路径包含符号链接：$cursor。请使用实际目录或原管理工具。"
-    cursor="$(dirname -- "$cursor")"
+    [[ ! "$cursor" -ef "$source_dir" ]] || fail "安装目录与 Skill 源目录重叠。"
+    cursor="${cursor%/*}"
   done
 }
 [[ "$requested_root" = /* ]] || requested_root="$PWD/$requested_root"
@@ -101,9 +123,6 @@ skills_root="$(CDPATH= cd -- "$requested_root" && pwd -P)"
 target_path="$skills_root/$skill_name"
 case "$skills_root/" in "$source_dir/"*) fail "安装目录与 Skill 源目录重叠。" ;; esac
 case "$source_dir/" in "$target_path/"*) fail "安装目录与 Skill 源目录重叠。" ;; esac
-for required in SKILL.md LICENSE NOTICE agents/openai.yaml references/playbook-index.md; do
-  [[ -f "$source_dir/$required" ]] || fail "Skill 源目录缺少必需文件：$required"
-done
 lock_path="$skills_root/.computer-repair-skill.install.lock"
 mkdir -- "$lock_path" || fail "已有安装正在进行或上次中断遗留了锁：$lock_path"
 stage_path=""
@@ -136,19 +155,24 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 assert_no_links "$target_path"
+target_existed=0
 if [[ -e "$target_path" ]]; then
   [[ -d "$target_path" ]] || fail "目标不是目录：$target_path"
   ((force == 1)) || fail "目标已存在：$target_path。未做任何覆盖；确认更新时请显式添加 --force。"
+  target_existed=1
 fi
 stage_path="$(mktemp -d "$skills_root/.$skill_name.install.XXXXXX")"
 
 printf '正在验证并暂存 Skill：%s\n' "$source_dir"
 cp -R -- "$source_dir"/. "$stage_path"/
-[[ -f "$stage_path/SKILL.md" ]] || fail "暂存副本缺少 SKILL.md，安装已停止。"
+assert_skill_bundle "$stage_path"
 
-if [[ -e "$target_path" || -L "$target_path" ]]; then
+if ((target_existed)); then
+  assert_no_links "$target_path"
+  [[ -d "$target_path" ]] || fail "安装期间目标发生变化，停止覆盖。"
   backup_root="$(dirname -- "$skills_root")/external/$skill_name/backups"
   assert_no_links "$backup_root"
+  [[ ! "$(dirname -- "$backup_root")" -ef "$target_path" ]] || fail "备份目录与安装目录重叠，请选择其他 Skills 根目录。"
   mkdir -p -- "$backup_root"
   backup_slot="$(mktemp -d "$backup_root/$(date '+%Y%m%d-%H%M%S').XXXXXX")"
   backup_path="$backup_slot/$skill_name"

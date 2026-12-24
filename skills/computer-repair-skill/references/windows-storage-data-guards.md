@@ -14,28 +14,34 @@
 python 'D:\AgentSkills\computer-repair-skill\scripts\git_storage_audit.py' 'D:\Projects\example' --timeout 20 --samples 20
 ```
 
-脚本仅输出本地 JSON，不联网、不 fetch、不清理、不修改仓库，也不自行保存持久报告。命令输出先暂存到系统临时文件并自动关闭，单项最多读取 1 MiB 到内存；超量、失败、超时会让 `complete=false`。`--timeout` 是全部 Git 查询共用的时间预算（大于 0、至多 300 秒），`--samples` 仅限制展示数量（0～100），不会裁剪正常范围内的计数。退出码 0 表示本地检查完成，2 表示输入/依赖无效或检查不完整；命令行参数格式错误也返回 2，需要同时核对是否产生 JSON。
+脚本仅输出本地 JSON，不联网、不 fetch、不清理、不修改仓库，也不自行保存持久报告。命令输出先暂存到系统临时文件并自动关闭，单项最多保留 1 MiB 的输出。索引按块读取，先过滤普通条目，再对 gitlink 和特殊标记应用此限制。临时文件占用仍取决于 Git 原始输出；超量、失败、超时会让 `complete=false`。`--timeout` 是全部 Git 查询共用的时间预算（大于 0、至多 300 秒），`--samples` 仅限制展示数量（0～100），不会裁剪正常范围内的计数。退出码 0 表示本地检查完成，2 表示输入/依赖无效或检查不完整；命令行参数格式错误也返回 2，需要同时核对是否产生 JSON。
 
 `complete=true` **不是可删除结论**；`remote_verified` 始终为 false，所有远端覆盖信息只来自本地缓存。未跟踪/忽略目录可能被 Git 折叠，计数单位是 Git 条目，不是后代文件数。子模块只识别索引中的 gitlink，不递归读取其工作树，需对每个实际目录另行审计；关联工作树和外部 Git 元数据也须分别检查。
 
+部分克隆缺失对象时，脚本禁止按需取回对象并阻断 Git 传输协议。缺失证据按检查失败处理，不自动补全仓库。
+
 脚本隔离系统/全局 Git 配置和继承的 `GIT_*` 环境变量，禁用 fsmonitor 及仓库配置的 clean/process/smudge filters，防止状态检查调用这些外部程序。这可能改变内容转换后的状态判断，报告会保留配置范围和过滤器提示；不要把此模式等同于用户日常 Git 环境。错误原文可能含路径或凭据配置，脚本仅报告退出码与状态，需要时在本机定向排查。Git 不存在、所有权检查失败或目录没有提交时保留未知状态，不安装依赖或放宽 `safe.directory`。
+
+即使从子目录启动，索引检查也覆盖整个仓库。报告中的 `index_flags` 分别统计 `assume_unchanged` 和 `skip_worktree`，两者可能重叠。存在任一标记时，普通状态检查可能看不到本地修改，`status.complete` 和总 `complete` 都为 false。稀疏检出也可能触发该提示。不要自动清除标记或展开稀疏检出。
 
 ### 原生命令回退
 
 在已确认的仓库上用结构化参数执行以下本地检查。`$repoPath` 必须替换为用户指定的字面绝对路径；不把输出中的路径、分支名或文字拼接成命令。命令逐条记录退出码，失败记为 unknown，不按空结果处理。
 
-以下回退命令适用于已审查 Git 配置的仓库：仅关闭 fsmonitor 不会禁用 clean/process filters，`status` 仍可能执行这些外部程序。配置不明时先使用上面的隔离脚本，或仅检查引用等不需要比较工作区内容的元数据。不要为使用脚本自动安装 Python。
+以下回退命令要求 Git 支持 `--no-lazy-fetch`，可先用 `git --no-lazy-fetch --version` 检查。不支持时用脚本或保留未知状态。仅在已审查 Git 配置的仓库执行。仅关闭 fsmonitor 不会禁用 clean/process filters，`status` 仍可能执行这些外部程序。配置不明时先使用上面的隔离脚本，或仅检查引用等不需要比较工作区内容的元数据。不要为使用脚本自动安装 Python。
 
 ```powershell
 $repoPath = 'D:\Projects\example'
-git --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath rev-parse --show-toplevel --absolute-git-dir --git-common-dir
-git --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath status --porcelain=v1 --untracked-files=normal --ignored=matching --ignore-submodules=none
-git --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath for-each-ref '--format=%(refname) %(objectname) %(upstream:short) %(upstream:track)' refs/heads refs/tags
-git --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath stash list '--format=%gd'
-git --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath worktree list --porcelain
-git --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath submodule status --recursive
-git --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath rev-list --count --branches --tags HEAD --not --remotes
+git --no-lazy-fetch --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath rev-parse --show-toplevel --absolute-git-dir --git-common-dir
+git --no-lazy-fetch --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath status --porcelain=v1 --untracked-files=normal --ignored=matching --ignore-submodules=all
+git --no-lazy-fetch --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath for-each-ref '--format=%(refname) %(objectname) %(upstream:short) %(upstream:track)' refs/heads refs/tags
+git --no-lazy-fetch --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath stash list '--format=%gd'
+git --no-lazy-fetch --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath worktree list --porcelain
+git --no-lazy-fetch --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath ls-files -v --stage --full-name -- ':/'
+git --no-lazy-fetch --no-optional-locks --no-pager -c core.fsmonitor=false -C $repoPath rev-list --count --branches --tags HEAD --not --remotes
 ```
+
+按索引行首标记检查小写字母和 `S`，按模式 `160000` 识别子模块。只在确认路径后单独检查子模块；父仓库状态不代表子模块工作树状态。
 
 关闭 optional locks 防止只读盘点刷新索引，关闭 fsmonitor 防止状态查询调用仓库配置的监控程序。限制命令耗时和返回样例；状态输出里的折叠目录只说明含有未跟踪/忽略内容，不代表其中的文件计数。发现候选目录后才定向展开，不对整个仓库读取文件正文。Git 不可用、可疑所有权、安全目录拒绝访问时只报告，不修改全局 `safe.directory` 绕过检查。
 

@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from typing import BinaryIO
 
 
 OUTPUT_LIMIT = 1024 * 1024
@@ -26,6 +27,27 @@ def git_environment() -> dict[str, str]:
     return env
 
 
+def index_evidence(output: BinaryIO, deadline: float) -> bytes:
+    """Skip ordinary index entries before applying the report size limit."""
+    kept = bytearray()
+    tail = b""
+    while chunk := output.read(64 * 1024):
+        if time.monotonic() >= deadline:
+            raise TimeoutError
+        records = (tail + chunk).split(b"\0")
+        tail = records.pop()
+        if len(tail) > OUTPUT_LIMIT:
+            return tail
+        for record in records:
+            if record.startswith(b"160000 ", 2) or record[:1].islower() or record[:1] == b"S":
+                kept.extend(record + b"\0")
+                if len(kept) > OUTPUT_LIMIT:
+                    return bytes(kept)
+    if tail:
+        raise OSError("incomplete index record")
+    return bytes(kept)
+
+
 def run_git(executable: str, root: Path, args: list[str], env: dict[str, str],
             deadline: float, overrides: list[str]) -> dict:
     result = {"exit_code": None, "timed_out": False,
@@ -36,7 +58,7 @@ def run_git(executable: str, root: Path, args: list[str], env: dict[str, str],
         return result
     command = [executable, "--no-optional-locks", "--no-pager",
                "-c", "core.fsmonitor=false", *overrides, "-C", str(root), *args]
-    # Spill output outside the repository; retain at most OUTPUT_LIMIT in memory.
+    # Spill output outside the repository and bound the retained evidence.
     # Raw stderr may contain config values or remote URLs, so never publish it.
     try:
         with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as error:
@@ -46,11 +68,15 @@ def run_git(executable: str, root: Path, args: list[str], env: dict[str, str],
                 result["exit_code"] = completed.returncode
             except subprocess.TimeoutExpired:
                 result["timed_out"] = True
+                return result
             output.seek(0)
-            data = output.read(OUTPUT_LIMIT + 1)
+            data = index_evidence(output, deadline) if args[0] == "ls-files" else output.read(OUTPUT_LIMIT + 1)
             result["output_truncated"] = len(data) > OUTPUT_LIMIT
             result["stdout"] = data[:OUTPUT_LIMIT]
+    except TimeoutError:
+        result["timed_out"] = True
     except OSError:
+        result["exit_code"] = None
         result["unavailable"] = True
     return result
 
@@ -108,6 +134,8 @@ def audit(path: Path, *, timeout: float = 20, samples: int = 20) -> dict:
         report["risks"].append("git_unavailable")
         return report
     env, deadline = git_environment(), time.monotonic() + timeout
+    # A partial clone can fetch during status. Block transports on older Git too.
+    env.update(GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="")
     overrides: list[str] = []
     results = {}
 
@@ -122,11 +150,11 @@ def audit(path: Path, *, timeout: float = 20, samples: int = 20) -> dict:
     if not succeeded(discovery):
         report["risks"].append("repository_unavailable: Git failed or exceeded the budget")
         return report
-    flags = decode(discovery["stdout"]).splitlines()
-    if len(flags) != 3 or any(value not in ("true", "false") for value in flags):
+    state = decode(discovery["stdout"]).splitlines()
+    if len(state) != 3 or any(value not in ("true", "false") for value in state):
         report["risks"].append("repository_state_unknown")
         return report
-    report["bare"], report["shallow"] = flags[1] == "true", flags[2] == "true"
+    report["bare"], report["shallow"] = state[1] == "true", state[2] == "true"
 
     # A status operation can invoke configured clean/process filters. Disable
     # effective local filters before status, and disclose the altered semantics.
@@ -153,7 +181,7 @@ def audit(path: Path, *, timeout: float = 20, samples: int = 20) -> dict:
                  "refs/heads", "refs/tags"],
         "stash": ["stash", "list", "--format=%gd"],
         "worktrees": ["worktree", "list", "--porcelain", "-z"],
-        "submodules": ["ls-files", "--stage", "-z"],
+        "submodules": ["ls-files", "-v", "--stage", "-z", "--full-name", "--", ":/"],
         "remotes": ["remote"],
         "local_commits": ["rev-list", "--count", "--branches", "--tags", "HEAD", "--not", "--remotes"],
     }
@@ -175,9 +203,26 @@ def audit(path: Path, *, timeout: float = 20, samples: int = 20) -> dict:
              if record.startswith(b"worktree ")]
     report["worktrees"] = {"observed_count": len(trees), "samples": trees[:samples],
                            "complete": succeeded(results["worktrees"])}
-    modules = [decode(record.split(b"\t", 1)[1])
-               for record in results["submodules"]["stdout"].split(b"\0")
-               if record.startswith(b"160000 ") and b"\t" in record]
+    modules = []
+    flags = {"assume_unchanged": 0, "skip_worktree": 0, "samples": []}
+    # ls-files -v marks assume-unchanged with lowercase and skip-worktree with S.
+    for record in results["submodules"]["stdout"].split(b"\0")[:-1]:
+        header, _, filename = record.partition(b"\t")
+        if header.startswith(b"160000 ", 2):
+            modules.append(decode(filename))
+        tag = header[:1]
+        if tag.islower() or tag == b"S":
+            flags["assume_unchanged"] += int(tag.islower())
+            flags["skip_worktree"] += int(tag.upper() == b"S")
+            if len(flags["samples"]) < samples:
+                flags["samples"].append({"path": decode(filename), "tag": decode(tag)})
+    flags["complete"] = succeeded(results["submodules"])
+    report["index_flags"] = flags
+    if flags["assume_unchanged"] or flags["skip_worktree"]:
+        report["risks"].append("index_flags_may_hide_local_changes")
+        status["complete"] = False
+    if not flags["complete"]:
+        status["complete"] = False
     report["submodules"] = {"observed_count": len(modules), "samples": modules[:samples],
                             "complete": succeeded(results["submodules"]),
                             "worktrees_inspected": False}

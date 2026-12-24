@@ -2,7 +2,7 @@
 name: macos-application-cleanup
 description: Audit and clean regenerable macOS app caches or duplicates while preserving containers, chat data, and keychains
 platform: macos
-last_reviewed: 2026-09-09
+last_reviewed: 2026-12-24
 author: computer-repair-skill-maintainers
 source: local
 ---
@@ -40,14 +40,14 @@ If the application is not running, still check for helper processes, login items
 
 The most common way to destroy state while "clearing cache" is to delete a regenerable directory's sibling. Check these known pairs before proposing anything:
 
-| Application | Deletable sibling (regenerates) | Protected sibling |
+| Application | Candidate to verify in the app | Protected data |
 |---|---|---|
-| Chromium-family profile | `Service Worker` | `IndexedDB`, `Local Storage`, `Login Data`, `Cookies`, `Preferences`, `Bookmarks` |
+| Chromium-family profile | Browser settings → cached images and files only | `Service Worker` (including `CacheStorage`), `IndexedDB`, `Local Storage`, `Login Data`, `Cookies`, `Preferences`, `Bookmarks` |
 | Telegram | `Group Containers/<team-id>.ru.keepcoder.Telegram/account-*/postbox/media` | `postbox/db`, the local message database |
 | Feishu / Lark | `Application Support/LarkShell/aha/users/<user-id>/profile_explorer` | `profile_main` (session — removing it forces a new QR login), `sdk_storage`, `database` |
 | WeChat / QQ / DingTalk | the app's own storage-management screen | any hash-named directory inside the container |
 
-Two things a scan of the default profile misses: automation or debugging launches Chromium with its own `--user-data-dir`, so a second profile directory can hold a large independent `Service Worker` cache; and multi-account apps keep one directory per account id, where the largest is often an account the user no longer uses. Enumerate every account directory and every non-default profile before reporting a total.
+Service workers can support offline apps and persistent site data. Do not delete a profile subtree or treat a new sign-in as proof that the old state is recoverable. Report which profiles and accounts the user included. Keep other accounts and custom browser data directories out of scope. Confirm Telegram media can be downloaded again before considering removal.
 
 For WeChat, QQ, DingTalk and WeCom, route the user to the application's built-in storage management first. Deleting inside those containers by hand risks removing chat history that sits beside the caches, so do it only when the user explicitly asks, understands the risk, and the target is a documented cache subdirectory.
 
@@ -57,9 +57,11 @@ When the request is duplicate cleanup, group candidates by size, then compare a 
 Before reporting reclaimable bytes, de-duplicate by inode with `mac_path_metadata`: two paths that are hard links to the same inode are not two copies, and deleting one frees nothing. APFS clones share blocks the same way, so apparent size is an upper bound on what a delete can return. On a case-insensitive APFS volume, two names differing only in case are the same file — do not report them as duplicates. Show every path, timestamp, owner, inode and hash; never choose "shortest path" or "oldest file" as an irreversible rule without user approval.
 
 ### 4. Use explicit scopes
-Prefer the owning application's documented cleanup, or the tool's own cache command rather than deleting its directory — for example `brew cleanup` (preview with `--dry-run`), `uv cache clean`, `npm cache clean --force`, `pip cache purge`, `yarn cache clean`, `go clean -cache`, `cargo` registry cache maintenance, `pod cache clean --all`, and `docker system prune` instead of touching `Docker.raw`. A tool that manages its own cache can also update its index; a manual delete can leave it inconsistent. A non-zero exit from a cache command is not automatically failure — re-measure before concluding.
+Prefer the owning application's storage controls. Preview the exact scope, for example with `brew cleanup --dry-run`. Preserve offline dependencies and unique artifacts. If a native command permanently discards data or cannot isolate the approved scope, exclude it from the reversible batch. Record failures and re-measure before reporting a result.
 
-Xcode is the usual large offender: `~/Library/Developer/Xcode/DerivedData` rebuilds on the next build, and `~/Library/Developer/CoreSimulator/Caches` plus old iOS `DeviceSupport` directories are regenerable too. Say plainly that the first build or first page load after cleanup will be slower — rebuild cost is part of the plan, not a surprise.
+For Docker, confirm the active context points to the approved local engine, then inspect `docker system df -v`. Keep stopped containers, writable layers, networks, volumes and `Docker.raw` out of cache cleanup. A system-wide prune can remove stopped containers with unique data.
+
+For Xcode, inspect project-specific DerivedData and simulator caches. Confirm rebuild inputs are available and explain the cost of the next build. Preserve archives, device data and DeviceSupport symbols needed for debugging older systems.
 
 Do not recursively match `*.tmp`, `node_modules`, or an entire container or `~/Library` subtree. A scope must state its positive targets and redlines, must not follow symlinks or firmlinks, and must be safe when a directory is absent.
 
@@ -73,7 +75,7 @@ Re-check each path, inode and hash immediately before moving it. Stop the item i
 ## Verification
 Re-scan the same scopes with the same rule, compare byte counts and duplicate groups, and launch the application or its relevant workflow. Confirm the undo manifest and Trash/quarantine entries exist and are readable.
 
-Re-measure free space with `mac_disk_usage`. If it did not move as expected, check local Time Machine snapshots before concluding the cleanup failed: freed bytes can remain held as purgeable space. Report snapshot evidence instead of deleting snapshots as a follow-up step. Report skipped locked files rather than retrying with force.
+Re-measure free space with `mac_disk_usage`. Same-volume Trash or quarantine still occupies space. Report processed bytes separately. APFS clones and local snapshots can retain blocks after removal. Record this evidence and any skipped files without deleting snapshots or forcing a retry.
 
 ## Caveats
 - Browser `Cookies`, `Login Data`, profile preferences and extension stores are not caches.

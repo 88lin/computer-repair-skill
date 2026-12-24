@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -22,7 +23,19 @@ SKILL = REPO_ROOT / "skills" / "computer-repair-skill" / "SKILL.md"
 AGENT = REPO_ROOT / "skills" / "computer-repair-skill" / "agents" / "openai.yaml"
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 CHANGELOG_URL = "https://github.com/88lin/computer-repair-skill/blob/main/CHANGELOG.md"
-SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+SEMVER = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
+
+
+def manifest_version(lines: list[str], filename: str) -> str:
+    fields = [line.partition(":")[2].strip() for line in lines if line.startswith("version:")]
+    if len(fields) != 1:
+        raise SystemExit(f"{filename} 必须包含唯一的顶层 version。")
+    value = fields[0]
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    if not SEMVER.fullmatch(value):
+        raise SystemExit(f"{filename} 的 version 必须是 MAJOR.MINOR.PATCH。")
+    return value
 
 
 def read_skill_version() -> str:
@@ -35,17 +48,8 @@ def read_skill_version() -> str:
     except StopIteration:
         raise SystemExit("SKILL.md 的 frontmatter 未闭合。") from None
 
-    version = ""
-    for line in lines[1:end]:
-        if line.startswith("version:"):
-            version = line.split(":", 1)[1].strip().strip("\"'")
-            break
-    if not SEMVER.match(version):
-        raise SystemExit(f"SKILL.md 的 version 不是语义化版本：{version!r}")
-
-    agent_text = AGENT.read_text(encoding="utf-8")
-    agent_match = re.search(r'(?m)^version:\s*"?([\d.]+)"?', agent_text)
-    agent_version = agent_match.group(1) if agent_match else ""
+    version = manifest_version(lines[1:end], "SKILL.md")
+    agent_version = manifest_version(AGENT.read_text(encoding="utf-8").splitlines(), "agents/openai.yaml")
     if agent_version != version:
         raise SystemExit(
             f"版本号不一致：SKILL.md 是 {version}，agents/openai.yaml 是 {agent_version or '缺失'}。"
@@ -56,18 +60,22 @@ def read_skill_version() -> str:
 def extract_section(version: str) -> tuple[str, str]:
     """取出 CHANGELOG 中该版本的日期和正文。"""
     text = CHANGELOG.read_text(encoding="utf-8")
-    match = re.search(
-        rf"(?ms)^## \[{re.escape(version)}\][^\n]*?(?:-\s*(\S+))?\n(.*?)(?=^## \[|\Z)",
-        text,
-    )
+    sections = [section for section in re.split(r"(?m)^## ", text)[1:]
+                if section.startswith(f"[{version}]")]
+    if len(sections) != 1:
+        raise SystemExit(f"CHANGELOG.md 必须包含唯一的 '## [{version}] - YYYY-MM-DD' 条目。")
+    heading, _, content = sections[0].partition("\n")
+    match = re.fullmatch(rf"\[{re.escape(version)}\] - (\d{{4}}-\d{{2}}-\d{{2}})", heading.rstrip())
     if not match:
-        raise SystemExit(
-            f"CHANGELOG.md 缺少 {version} 的条目；请先补 '## [{version}] - YYYY-MM-DD' 再发布。"
-        )
-    body = match.group(2).strip()
+        raise SystemExit(f"CHANGELOG.md 的 {version} 标题必须使用 '## [{version}] - YYYY-MM-DD' 格式。")
+    try:
+        date.fromisoformat(match[1])
+    except ValueError:
+        raise SystemExit(f"CHANGELOG.md 的 {version} 日期无效。") from None
+    body = content.strip()
     if not body:
         raise SystemExit(f"CHANGELOG.md 中 {version} 的条目为空，不发布空说明。")
-    return match.group(1) or "", body
+    return match[1], body
 
 
 def build_notes(version: str, body: str) -> str:

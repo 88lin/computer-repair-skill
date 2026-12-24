@@ -1,5 +1,46 @@
 # 项目审计与修复记录
 
+## 2026-12-24 仓库审计与参考项目增量复核
+
+基线为 `a163120`，修改前 25 项核心测试、双语官网浏览器检查、仓库校验和两项生成检查均通过。下列问题通过新增场景复现或核对流程发现。
+
+| 范围 | 发现与修复 |
+|---|---|
+| 安装与更新 | PowerShell 和 Bash 在审计脚本、安全策略或索引指向的流程缺失时仍会替换旧版。现检查源包和暂存副本，拒绝包内链接、空文件和备份目录重叠。Bash 在建立目标目录前检查源码重叠。 |
+| Git 存储盘点 | 临时部分克隆在执行状态查询时能自动补取缺失对象。现禁止按需取回和传输。从子目录检查时覆盖完整索引，先按块过滤普通条目，避免大型索引挤掉末尾的子模块。遇到可能掩盖本地修改的索引标记，报告检查不完整。 |
+| 维修指引 | 更新 6 份 Windows、2 份 macOS 和 1 份 Linux 流程。明确复制返回码与内容校验的区别，保护离线应用数据、容器可写层和云端同步副本，纠正同卷废纸篓和可清除空间核算。Linux 保留扫描错误并按挂载点复测。 |
+| 双语官网 | 静态表格原来只有依赖脚本的按钮。现统一生成两种语言的源码链接，数据加载成功后启用详情弹窗。修复快速筛选和点击行内非按钮区域后的焦点丢失，补全英文详情中被截断的触发说明。 |
+| 发布 | 校验器和发布命令共用版本与变更记录解析，拒绝版本前缀误匹配、缺失或无效日期、重复条目及空正文。补充 Agent 版本文件的工作流触发路径。 |
+
+### 参考项目
+
+按 2026-11-29 记录及两份 `NOTICE` 的最近复核提交核对 18 个仓库的默认分支。主上游仍为 `d5e3a81`，37 个引入流程没有新版本需要合并。RogueCleaner、pinkbin、WxCleaner、ZyperWinOptimize、windows-update-disabler、Malware-Patch、disk-raccoon 和 windows-disk-cleaner-skill 的分支头同样未变。
+
+| 参考项目 | 复核范围 | 取舍 |
+|---|---|---|
+| WindowsCleaner | [6e7c133 → 733fae8](https://github.com/darkmatter2048/WindowsCleaner/compare/6e7c133768a61f2d5facecace1226c1251ed2e5a...733fae885c153ec9c193d19278cff8b014f5764d) | 只在保存自动清理设置时保留上次时间。本项目不启用定时删除。 |
+| FluentCleaner | [3462547 → 711a022](https://github.com/builtbybel/FluentCleaner/compare/34625475a08445ae8f5e1aecf51db9fdbe7f84bd...711a022c4eed60fc5e0410c494188687903eb383) | 取消勾选和新增排除即时生效，筛选隐藏的项目也要展示警告。导入的后置命令保持禁用，保护游戏缓存中的账号数据。 |
+| viap | [d0611a7 → 67e5b4d](https://github.com/Chunyu33/viap/compare/d0611a7fadaca1afaaeb81b46938339556babecf...67e5b4d77ef8f77edfd6bc2694e4a3b310be5dab) | 用 AppID、清单和客户端核实 Steam 游戏路径。迁移后区分本地化名称、真实路径与目标卷占用。保留厂商卸载流程，不引入强制移除。 |
+| optimizerDuck | [4c33b61 → d6d8f45](https://github.com/itsfatduck/optimizerDuck/compare/4c33b61371594ff66740cf1c280414c1390d7c63...d6d8f45bccca40e5fa5aa36446f2d994a031ac42) | 复核根目录、祖先和路径替换。回滚时保留检查点失败记录，仅重试独立项目。 |
+| Winhance | [60f60cb → 5c2b700](https://github.com/memstechtips/Winhance/compare/60f60cbf0cce10b10344cc04db96eeba3823d50b...5c2b70091b70e5ab654055ad667cd2bf2b56d4fe) | 导入旧配置时核对实时依赖，升级前匹配软件版本、渠道与安装范围，升级后复查实际版本和更新提示。 |
+| just-the-browser | [312caf3 → f44816d](https://github.com/corbindavenport/just-the-browser/compare/312caf3e9e248ba81dbc79ae093dcb9fe566ae8d...f44816d0cecb1a0d9ea5f96eab5c06cada95a48c) | 改动仅涉及网站说明，浏览器策略没有变化。 |
+| Atlas | [a78dd07 → b0b090c](https://github.com/Atlas-OS/Atlas/compare/a78dd0710cb927043967a0de9ed81b508bb177d7...b0b090c5ebb2b8c123bada1ebabd5adc829b03d1) | 改动涉及文档风格和安装说明，未改变维修流程。 |
+| digler | [fedd1a9 → fdca902](https://github.com/ostafen/digler/compare/fedd1a9496c3daaccf9dd434c32d100fd2a65827...fdca9020905c4cec741d2802eb6a19be468a8336) | 核对介质容量、分区与整盘偏移、长度和范围。未集成设备扫描程序。 |
+| sparkle | [d1721a3 → cafa595](https://github.com/thedogecraft/sparkle/compare/d1721a326e1a1d8622980ee18dd43027474c6ab5...cafa59580e07f4a39b2eed87979681e0c374b966) | 管理员状态显示、桌面界面、构建选项与产品预设不适用于宿主工具。继续按单项操作判断所需权限。 |
+
+较大差异按提交清单选择与维修相关的源码和测试复核。Winhance 的比较结果达到 GitHub 的 300 个文件上限，补查了配置依赖、版本匹配和结果复核的单次提交。采纳的 5 个项目已同步到两份 `NOTICE`，仅参考行为，未复制或运行外部代码。
+
+另核对 [Robocopy 退出码](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/robocopy)、[Docker 清理范围](https://docs.docker.com/reference/cli/docker/system/prune/) 和 [Cache API 持久存储](https://developer.mozilla.org/en-US/docs/Web/API/Cache)。
+
+### 本地验证
+
+- 64 个流程通过仓库校验，站点数据和页面两项 `--check` 通过。核心测试从 25 项增至 34 项，全部通过。另在 Windows PowerShell 5.1 下复跑 11 项适用的安装器测试。
+- PowerShell 5.1、PowerShell 7 和 Git Bash 分别在临时目录首次安装、更新并核对备份，每份副本的 80 个文件与源码逐项比对哈希。
+- 两版 PowerShell 分别在临时 Git 仓库运行 7 条回退命令，均能识别索引标记和子模块，检查前后文件哈希一致。Robocopy 复制和复跑分别返回 1 和 0，空目录、零字节文件与普通文件哈希均符合预期。
+- Git Bash 的 GNU coreutils 8.32 实验中，旧管道扫描不存在的目录时退出 0 且无错误输出。新命令返回 1 并保留错误。正常路径的 `du` 和两条 `df` 命令返回 0。
+- 本地 Chrome 覆盖双语搜索、快速筛选、焦点、弹窗、复制回退、移动端宽度和静态链接。发布说明按 1.1.0、1.2.0、1.3.0 分别生成，发布工作流使用本地模拟。
+- 未在原生 Linux、macOS 或远端 Actions 上执行，未操作真实用户数据、故障磁盘或生产环境。
+
 ## 2026-11-29：参考项目增量复核
 
 核对 `NOTICE` 所列 18 个仓库的分支头。主上游、RogueCleaner、pinkbin、WxCleaner、ZyperWinOptimize、disk-raccoon 和 windows-disk-cleaner-skill 的复核提交仍是当前分支头。viap 的旧样本没有 Git 元数据，以 2026-08-05 当日公开提交作为时间锚点。
